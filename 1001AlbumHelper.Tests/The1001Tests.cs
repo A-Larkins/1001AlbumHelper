@@ -15,6 +15,7 @@ public class The1001Tests
     [InlineData("Illmatic", "Nas", "Illmatic (Deluxe Edition)", "Nas")]
     [InlineData("Elvis Presley (self titled)", "Elvis Presley", "Elvis Presley", "Elvis Presley")]
     [InlineData("Zuma", "Neil Young", "Zuma", "Neil Young & Crazy Horse")]
+    [InlineData("Kind Of Blue", "Miles Davis", "Kind of Blue: Legacy Edition", "Miles Davis")]
     [InlineData("Bookends", "Simon And Garfunkel", "Bookends", "Simon & Garfunkel")]
     public void The_same_album_is_recognized(string title, string artist, string addedTitle, string addedArtist) =>
         Assert.NotNull(The1001.Find(new[] { E(title, artist) }, addedTitle, addedArtist));
@@ -37,6 +38,7 @@ public class The1001Tests
         var list = new[] { E("Peter Gabriel (self titled)", "Peter Gabriel", "1977") };
         Assert.NotNull(The1001.Find(list, "Peter Gabriel", "Peter Gabriel", "1977"));
         Assert.Null(The1001.Find(list, "Peter Gabriel", "Peter Gabriel", "1980"));
+        Assert.Null(The1001.Find(list, "Peter Gabriel (self titled)", "Peter Gabriel", "1980"));
     }
 
     [Fact]
@@ -61,6 +63,32 @@ public class The1001Tests
         Assert.Equal("Absolution", Assert.Single(shortlist).Title);
         Assert.Single(result.On1001!);
         Assert.Contains("#1008", result.Summary);
+    }
+
+    [Fact]
+    public void An_intake_doesnt_shorten_an_album_into_one_on_the_1001()
+    {
+        var shortlist = new List<CandidateAlbum>();
+        ShortlistIntake.Merge(shortlist, new[]
+        {
+            new PlaylistEntry("Grace (Live)", "Jeff Buckley", ""),
+            new PlaylistEntry("Cassini (Remastered)", "Nobody", ""),
+        }, new[] { E("Grace", "Jeff Buckley") });
+
+        Assert.Equal(new[] { "Grace (Live)", "Cassini" }, shortlist.Select(a => a.Title));
+    }
+
+    [Fact]
+    public void An_intake_names_only_a_few_of_the_1001s_albums_and_each_once()
+    {
+        var titles = new[] { "One", "Two", "Three", "Four", "Four (Remastered)" };
+        var result = ShortlistIntake.Merge(new List<CandidateAlbum>(),
+            titles.Select(t => new PlaylistEntry(t, "Muse", "")),
+            titles.Take(4).Select(t => E(t, "Muse")).ToList());
+
+        Assert.Equal(4, result.On1001!.Count);
+        Assert.Contains("1 more", result.Summary);
+        Assert.DoesNotContain("Four", result.Summary);
     }
 
     [Fact]

@@ -51,7 +51,9 @@ public partial class InsightsPage : UserControl, IPage
 
     public async void OnShown()
     {
-        if (_loaded) return;
+        // Not while one is running: LoadAsync would do nothing, and a change that arrived since it
+        // began would be marked as counted.
+        if (_loaded || _loading) return;
         _loaded = true;
         await LoadAsync();
     }

@@ -116,6 +116,11 @@ public partial class ReplacementsView : UserControl
 
     private void OnAlbumChanged(object? sender, PropertyChangedEventArgs e)
     {
+        // The year is what tells self-titled albums apart, so the 1001 note may no longer hold.
+        if (e.PropertyName == nameof(CandidateAlbum.Year) && sender is CandidateAlbum changed
+            && The1001.IsAlreadyOnNote(changed.Note))
+            changed.Note = ReplacementCandidates.On1001Note(changed);
+
         if (e.PropertyName == nameof(CandidateAlbum.Year)) PushToSheets();
     }
 
@@ -332,7 +337,7 @@ public partial class ReplacementsView : UserControl
     private void Decide(CandidateAlbum album, CandidateStatus status)
     {
         album.Status = status;
-        album.Note = "";
+        album.Note = ReplacementCandidates.On1001Note(album); // blank unless undecided again
         PushToSheets();
         ApplyFilter();
     }
@@ -407,7 +412,7 @@ public partial class ReplacementsView : UserControl
             case CandidateAddOutcome.Reopen:
                 album = match!;
                 album.Status = CandidateStatus.Pending;
-                album.Note = "";
+                album.Note = ReplacementCandidates.On1001Note(album);
                 break;
             default:
                 album = new CandidateAlbum { Title = title, Artist = artist, Year = year, Status = CandidateStatus.Pending };

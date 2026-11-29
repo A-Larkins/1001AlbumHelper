@@ -54,6 +54,9 @@ public partial class AlbumListView : UserControl
     /// <summary>True once the 1001 tab is showing the sheet's copy rather than the built-in one.</summary>
     private bool _live1001;
 
+    /// <summary>Moves on when the lists are written, so a read begun before that isn't kept.</summary>
+    private int _listsVersion;
+
     public AlbumListView()
     {
         InitializeComponent();
@@ -65,6 +68,7 @@ public partial class AlbumListView : UserControl
         // A Keep on the Shortlist or Playlist 2 tab: drop the copies here so they're read again.
         Operations.ListsChanged += () => Dispatcher.UIThread.Post(() =>
         {
+            _listsVersion++;
             _cache.Remove(TabMustHear);
             _cache.Remove(TabReplacements);
             if (_active != Tab1001) _ = LoadLiveListAsync(_active);
@@ -228,6 +232,7 @@ public partial class AlbumListView : UserControl
     private async System.Threading.Tasks.Task LoadLiveListAsync(string list)
     {
         SyncText.Text = $"Loading “{list}” from Google Sheets…";
+        int version = _listsVersion;
 
         var sheets = MobileSheets.Create();
         if (sheets.Client is null)
@@ -241,6 +246,7 @@ public partial class AlbumListView : UserControl
         try
         {
             var contents = await NumberedList.ReadAsync(sheets.Client, tab);
+            if (version != _listsVersion) return; // a newer read is under way, or the next visit's
             var rows = contents.Rows
                 .Select(r => new ViewRow(r.Number, "", r.Title, r.Artist, r.Year,
                                          playlist: list == TabReplacements ? 2 : 1))
@@ -256,7 +262,7 @@ public partial class AlbumListView : UserControl
         }
         catch (Exception ex)
         {
-            if (_active == list) SyncText.Text = $"⚠ Couldn't load “{list}” — {ex.Message}";
+            if (_active == list && version == _listsVersion) SyncText.Text = $"⚠ Couldn't load “{list}” — {ex.Message}";
         }
     }
 

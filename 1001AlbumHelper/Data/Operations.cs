@@ -563,6 +563,13 @@ public static class Operations
     /// </summary>
     public static async Task SyncAllAsync()
     {
+        // Even when it stops partway: what it wrote before that is on the sheet.
+        try { await SyncAllListsAsync(); }
+        finally { ListsChanged?.Invoke(); }
+    }
+
+    private static async Task SyncAllListsAsync()
+    {
         Console.WriteLine("\n=== Sync all ===\n");
 
         var cfg = LoadSheetsConfig();
@@ -611,7 +618,6 @@ public static class Operations
         ReportPlan(cfg.ReplacementsTab, replPlan, "already on the 1001 list");
 
         Console.WriteLine("\n✓ Sync complete.");
-        ListsChanged?.Invoke();
     }
 
     private static void ReportPlan(string tab, NumberedList.Plan plan, string removalReason)
@@ -644,8 +650,8 @@ public static class Operations
         DateTime? CachedAt = null);
 
     /// <summary>
-    /// Raised after Must Hear or the replacements list has been written, so screens showing a copy
-    /// re-read it. Without this, an album kept from a playlist was on the sheet but not in Browse,
+    /// Raised after a write to the replacements list or a sync of both lists, finished or not, so
+    /// screens showing a copy re-read it. Rating an album doesn't raise it: see RatingChanges. Without this, an album kept from a playlist was on the sheet but not in Browse,
     /// which looked exactly like the keep having failed. May arrive on any thread.
     /// </summary>
     public static event Action? ListsChanged;
@@ -871,7 +877,7 @@ public static class Operations
         bool cacheLocally, Action<string>? progress = null)
     {
         // The album's own name, not the pressing's — see the note above.
-        string title = DiscogsApiClient.BareTitle(album.Title);
+        string title = The1001.ListName(The1001.Entries, album.Title, album.Artist, album.Year);
         string artist = album.Artist;
 
         // A year is what the replacements list slots by, so it isn't optional here. Apple Music's
@@ -1365,10 +1371,11 @@ public static class Operations
                 : null;
             if (warning is not null) Console.WriteLine($"ℹ️  {warning}");
 
-            int position = await NumberedList.InsertByYearAsync(
-                client, replacementsTab, title, artist, year);
+            int position;
+            // Even on a failure: the row may be in and only the renumbering after it have failed.
+            try { position = await NumberedList.InsertByYearAsync(client, replacementsTab, title, artist, year); }
+            finally { ListsChanged?.Invoke(); }
             Console.WriteLine($"✓ Added “{title}” ({year}) to \"{replacementsTab}\" at #{position}.");
-            ListsChanged?.Invoke();
             return new AddResult(AddOutcome.Added, position, null, warning);
         }
         catch (Exception ex)

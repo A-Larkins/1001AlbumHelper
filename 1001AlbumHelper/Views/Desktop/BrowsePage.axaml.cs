@@ -88,6 +88,7 @@ public partial class BrowsePage : UserControl, IPage
                 if (loaded.Error is not null || loaded.CachedAt is not null) { _stale = true; return; }
 
                 CacheDerivedLists(loaded);
+                _offlineSince = null;
                 if (_current != Which.Master) { MarkQueuedRows(); ApplyFilter(); }
             }
         }
@@ -113,6 +114,7 @@ public partial class BrowsePage : UserControl, IPage
         foreach (var row in master)
             if (ratings.TryGetValue(row.SheetRow, out var rating)) row.Rating = rating;
         _cache.Remove(Which.MustHear); // a ⭐ given or taken rewrites it
+        if (_refreshing) _stale = true; // the read under way may predate the rating
     }
 
     // ---------- Loading ----------
@@ -126,6 +128,7 @@ public partial class BrowsePage : UserControl, IPage
 
         try
         {
+            bool wasStale = _stale;
             _stale = false;
             var loaded = await Task.Run(Operations.LoadAllListsAsync);
             if (loaded.Error is not null)
@@ -135,6 +138,7 @@ public partial class BrowsePage : UserControl, IPage
                 return;
             }
             _offlineSince = loaded.CachedAt;
+            if (loaded.CachedAt is not null) _stale |= wasStale; // the saved copy doesn't have the write
 
             _cache[Which.Master] = loaded.Master
                 .Select(a => new ViewRow(a.Number, a.Rating, a.Title, a.Artist, a.Year,
@@ -143,7 +147,7 @@ public partial class BrowsePage : UserControl, IPage
 
             SetButtonsEnabled(true);
             Show(_current);
-            await RefreshIfStaleAsync(); // written while this was loading
+            if (loaded.CachedAt is null) await RefreshIfStaleAsync(); // written while this was loading
         }
         catch (Exception ex)
         {
@@ -174,6 +178,8 @@ public partial class BrowsePage : UserControl, IPage
 
         MarkQueuedRows();
         ApplyFilter();
+        // A refresh that failed earlier is tried again; nothing happens while one is running.
+        if (_stale && which != Which.Master) await RefreshIfStaleAsync();
     }
 
     // ---------- Filtering ----------
@@ -306,6 +312,7 @@ public partial class BrowsePage : UserControl, IPage
         // A ⭐ given or taken away rewrites Must Hear, so the copy cached here is now a guess.
         // Drop it and let the tab reload from the sheet next time it's opened.
         _cache.Remove(Which.MustHear);
+        if (_refreshing) _stale = true; // the read under way may predate the rating
 
         ApplyFilter();
     }

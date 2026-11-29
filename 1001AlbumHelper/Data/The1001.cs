@@ -66,9 +66,26 @@ public static class The1001
             : list.Where(e => e.ArtistWords.SequenceEqual(key)).ToList();
     }
 
+    /// <summary>
+    /// The name a playlist album goes on a list under: without its pressing's brackets or subtitle,
+    /// unless those are all that tell it from an album on the 1001. "Grace (Live)" isn't on there,
+    /// but shortened to "Grace" it would be.
+    /// </summary>
+    public static string ListName(IReadOnlyList<Entry>? list, string title, string artist, string year = "")
+    {
+        string bare = DiscogsApiClient.BareTitle(title);
+        return list is not null && Find(list, bare, artist, year) is not null && Find(list, title, artist, year) is null
+            ? title.Trim() : bare;
+    }
+
+    private const string AlreadyOnLead = "Yo, this is already on there, dummy 😄";
+
+    /// <summary>Whether a row's note is <see cref="AlreadyOn"/>'s, rather than some other feedback.</summary>
+    public static bool IsAlreadyOnNote(string note) => note.StartsWith(AlreadyOnLead, StringComparison.Ordinal);
+
     /// <summary>What to tell someone adding an album that's already on there.</summary>
     public static string AlreadyOn(Entry e) =>
-        $"Yo, this is already on there, dummy 😄 — #{e.Number} on the 1001: “{e.Title}” by {e.Artist} ({e.Year}), "
+        $"{AlreadyOnLead} — #{e.Number} on the 1001: “{e.Title}” by {e.Artist} ({e.Year}), "
         + $"{(string.IsNullOrWhiteSpace(e.Rating) ? "not yet rated" : $"rated {e.Rating}")}.";
 
     /// <summary>
@@ -94,12 +111,12 @@ public static class The1001
 
     private static bool IsSameTitle(Entry e, string title, string artist, string year)
     {
-        if (SameExactTitle(e.Title, title)) return true;
-        if (!DiscogsApiClient.SameTitle(CoreTitle(e.Title), CoreTitle(title))) return false;
+        string core = CoreTitle(title);
+        if (!SameExactTitle(e.Title, title) && !DiscogsApiClient.SameTitle(CoreTitle(e.Title), core)) return false;
 
         // Acts name more than one album after themselves (Weezer, Peter Gabriel), and only the year
         // tells those apart once "(self titled)" is set aside.
-        bool selfTitled = NumberedList.Matches(CoreTitle(title), artist);
+        bool selfTitled = DiscogsApiClient.SameTitle(core, artist);
         return !(selfTitled && int.TryParse(e.Year, out int a) && int.TryParse(year, out int b) && Math.Abs(a - b) > 1);
     }
 
@@ -123,7 +140,15 @@ public static class The1001
         if (words.Contains(" live ")) return title;
         bool furniture = words.Contains(" self titled ")
             || AppleMusicCatalog.EditionOf(title) is AlbumEdition.Remaster or AlbumEdition.Deluxe;
-        return furniture ? bare : title;
+        string core = furniture ? bare : title;
+
+        // Apple Music also hangs an edition on a colon: "Kind of Blue: Legacy Edition".
+        int colon = core.IndexOf(':');
+        if (colon > 2
+            && AppleMusicCatalog.EditionOf($"{core[..colon]} ({core[(colon + 1)..]})") is AlbumEdition.Remaster or AlbumEdition.Deluxe
+            && !$" {NumberedList.Normalize(core[(colon + 1)..])} ".Contains(" live "))
+            return core[..colon].Trim();
+        return core;
     }
 
     /// <summary>

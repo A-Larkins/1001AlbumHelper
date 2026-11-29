@@ -57,7 +57,12 @@ public sealed record ShortlistIntakeResult(
             }
 
             if (On1001 is { Count: > 0 })
-                parts.Add(string.Join(" ", On1001.Select(The1001.AlreadyOn)));
+            {
+                // Named in full only a few at a time, like the rest: this too is said on every pull.
+                const int Shown = 3;
+                parts.Add(string.Join(" ", On1001.Take(Shown).Select(The1001.AlreadyOn)));
+                if (On1001.Count > Shown) parts.Add($"{On1001.Count - Shown} more are on the 1001 already.");
+            }
 
             if (YearsFound > 0)
                 parts.Add($"{YearsFound} year{(YearsFound == 1 ? "" : "s")} filled in from Discogs.");
@@ -143,7 +148,7 @@ public static class ShortlistIntake
             if (outcome == CandidateAddOutcome.New
                 && the1001 is not null && The1001.Find(the1001, album.Title, album.Artist, album.Year) is { } there)
             {
-                on1001.Add(there);
+                if (!on1001.Contains(there)) on1001.Add(there); // two editions are one album
             }
             else if (outcome == CandidateAddOutcome.New)
             {
@@ -160,7 +165,7 @@ public static class ShortlistIntake
                 // recognizes the album — without a prefix rule that would read "Tical" as "Tical 2000".
                 var candidate = new CandidateAlbum
                 {
-                    Title = DiscogsApiClient.BareTitle(album.Title),
+                    Title = The1001.ListName(the1001, album.Title, album.Artist, album.Year),
                     Artist = album.Artist,
                     Year = album.Year,
                     Status = CandidateStatus.Pending,
