@@ -36,6 +36,13 @@ public partial class BrowsePage : UserControl, IPage
         // A pull or a remove on the Playlists page changes what's queued; the ＋ buttons follow.
         _playlist1.Changed += () => Dispatcher.UIThread.Post(MarkQueuedRows);
         _playlist2.Changed += () => Dispatcher.UIThread.Post(MarkQueuedRows);
+
+        // A Keep on the Playlists or Shortlist page, an album added by hand, or a sync.
+        Operations.ListsChanged += () => Dispatcher.UIThread.Post(() =>
+        {
+            _stale = true;
+            if (IsEffectivelyVisible) _ = RefreshIfStaleAsync();
+        });
     }
 
     /// <summary>
@@ -53,9 +60,47 @@ public partial class BrowsePage : UserControl, IPage
 
     public async void OnShown()
     {
-        if (_loaded) return;
+        if (_loaded) { await RefreshIfStaleAsync(); return; }
         _loaded = true;
         await LoadAsync();
+    }
+
+    /// <summary>Set when Must Hear or Replacements has been written since the copies here were read.</summary>
+    private bool _stale;
+    private bool _refreshing;
+
+    /// <summary>
+    /// Re-reads Must Hear and Replacements if they've been written since they were loaded. The old
+    /// rows stay up meanwhile, and the 1001 is left alone — its ratings are kept current in place.
+    /// A read that fails leaves the lists marked stale, so the next visit tries again.
+    /// </summary>
+    private async Task RefreshIfStaleAsync()
+    {
+        if (_refreshing || _cache.Count == 0) return; // a load still running checks again when it's done
+
+        _refreshing = true;
+        try
+        {
+            while (_stale)
+            {
+                _stale = false;
+                var loaded = await Task.Run(Operations.LoadAllListsAsync);
+                if (loaded.Error is not null || loaded.CachedAt is not null) { _stale = true; return; }
+
+                CacheDerivedLists(loaded);
+                if (_current != Which.Master) { MarkQueuedRows(); ApplyFilter(); }
+            }
+        }
+        catch { _stale = true; }
+        finally { _refreshing = false; }
+    }
+
+    private void CacheDerivedLists(Operations.AllLists loaded)
+    {
+        _cache[Which.MustHear] = loaded.MustHear
+            .Select(r => new ViewRow(r.Number, "", r.Title, r.Artist, r.Year)).ToList();
+        _cache[Which.Replacements] = loaded.Replacements
+            .Select(r => new ViewRow(r.Number, "", r.Title, r.Artist, r.Year, playlist: 2)).ToList();
     }
 
     /// <summary>
@@ -81,6 +126,7 @@ public partial class BrowsePage : UserControl, IPage
 
         try
         {
+            _stale = false;
             var loaded = await Task.Run(Operations.LoadAllListsAsync);
             if (loaded.Error is not null)
             {
@@ -93,13 +139,11 @@ public partial class BrowsePage : UserControl, IPage
             _cache[Which.Master] = loaded.Master
                 .Select(a => new ViewRow(a.Number, a.Rating, a.Title, a.Artist, a.Year,
                                          sheetRow: a.SheetRow)).ToList();
-            _cache[Which.MustHear] = loaded.MustHear
-                .Select(r => new ViewRow(r.Number, "", r.Title, r.Artist, r.Year)).ToList();
-            _cache[Which.Replacements] = loaded.Replacements
-                .Select(r => new ViewRow(r.Number, "", r.Title, r.Artist, r.Year, playlist: 2)).ToList();
+            CacheDerivedLists(loaded);
 
             SetButtonsEnabled(true);
             Show(_current);
+            await RefreshIfStaleAsync(); // written while this was loading
         }
         catch (Exception ex)
         {
@@ -227,12 +271,11 @@ public partial class BrowsePage : UserControl, IPage
 
     /// <summary>
     /// Adds an album straight to the replacements list (the form does the writing), then shows the
-    /// list it went on — re-read, since the add renumbers it.
+    /// list it went on, which re-reads itself (see <see cref="RefreshIfStaleAsync"/>).
     /// </summary>
     private async void OnAddAlbum(object? sender, RoutedEventArgs e)
     {
         await new AddAlbumWindow().ShowDialog((Window)TopLevel.GetTopLevel(this)!);
-        _cache.Remove(Which.Replacements);
         Show(Which.Replacements);
     }
 

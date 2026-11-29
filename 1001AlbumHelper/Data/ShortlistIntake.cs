@@ -16,12 +16,14 @@ namespace _1001AlbumHelper;
 /// yearless on an earlier pull gets another chance at one.
 /// </param>
 /// <param name="YearsFound">How many of those years Discogs supplied on this run.</param>
+/// <param name="On1001">Albums in the playlist left off the shortlist because the 1001 already has them.</param>
 public sealed record ShortlistIntakeResult(
     IReadOnlyList<CandidateAlbum> Added,
     IReadOnlyList<CandidateAlbum> PreviouslyDropped,
     string? Problem,
     IReadOnlyList<CandidateAlbum>? Waiting = null,
-    int YearsFound = 0)
+    int YearsFound = 0,
+    IReadOnlyList<The1001.Entry>? On1001 = null)
 {
     public static ShortlistIntakeResult Nothing { get; } =
         new(Array.Empty<CandidateAlbum>(), Array.Empty<CandidateAlbum>(), null);
@@ -53,6 +55,9 @@ public sealed record ShortlistIntakeResult(
                 string is_ = PreviouslyDropped.Count == 1 ? "is" : "are";
                 parts.Add($"{Names(PreviouslyDropped)} {is_} in the playlist but dropped from the shortlist — not put back.");
             }
+
+            if (On1001 is { Count: > 0 })
+                parts.Add(string.Join(" ", On1001.Select(The1001.AlreadyOn)));
 
             if (YearsFound > 0)
                 parts.Add($"{YearsFound} year{(YearsFound == 1 ? "" : "s")} filled in from Discogs.");
@@ -114,8 +119,15 @@ public static class ShortlistIntake
     /// (2011 Remastered)" would read as a different record from our "Tago Mago" and earn a second row.
     /// </para>
     /// </summary>
-    public static ShortlistIntakeResult Merge(List<CandidateAlbum> shortlist, IEnumerable<PlaylistEntry> albums)
+    /// <param name="the1001">
+    /// The 1001, whose albums are never candidates: one found here is reported, not added. A row
+    /// already on the shortlist is left as it is. Null skips the check.
+    /// </param>
+    public static ShortlistIntakeResult Merge(
+        List<CandidateAlbum> shortlist, IEnumerable<PlaylistEntry> albums,
+        IReadOnlyList<The1001.Entry>? the1001 = null)
     {
+        var on1001 = new List<The1001.Entry>();
         var added = new List<CandidateAlbum>();
         var dropped = new List<CandidateAlbum>();
         var waiting = new List<CandidateAlbum>();
@@ -128,7 +140,12 @@ public static class ShortlistIntake
                 AppleMusicCatalog.SameRelease(candidate.Title, album.Title)
                 && NumberedList.Matches(candidate.Artist, album.Artist));
 
-            if (outcome == CandidateAddOutcome.New)
+            if (outcome == CandidateAddOutcome.New
+                && the1001 is not null && The1001.Find(the1001, album.Title, album.Artist, album.Year) is { } there)
+            {
+                on1001.Add(there);
+            }
+            else if (outcome == CandidateAddOutcome.New)
             {
                 // No genre and often no year: Apple Music's read-back has neither. The year gets
                 // filled in by the shortlist's own Discogs prefetch, or on the way to being kept.
@@ -162,7 +179,7 @@ public static class ShortlistIntake
             }
         }
 
-        return new ShortlistIntakeResult(added, dropped, null, waiting);
+        return new ShortlistIntakeResult(added, dropped, null, waiting, On1001: on1001);
     }
 
     /// <summary>
@@ -200,7 +217,7 @@ public static class ShortlistIntake
             return ShortlistIntakeResult.Failed($"Couldn't read the shortlist — {ex.Message}");
         }
 
-        var result = Merge(shortlist, incoming);
+        var result = Merge(shortlist, incoming, The1001.Entries);
 
         // Apple Music's read-back carries no year, so a candidate from a playlist arrives without
         // one — and a year is what the shortlist sorts by and what keeping an album demands. The

@@ -106,7 +106,11 @@ public partial class ReplacementsView : UserControl
     {
         foreach (var album in _all) album.PropertyChanged -= OnAlbumChanged;
         _all = albums;
-        foreach (var album in _all) album.PropertyChanged += OnAlbumChanged;
+        foreach (var album in _all)
+        {
+            album.Note = ReplacementCandidates.On1001Note(album);
+            album.PropertyChanged += OnAlbumChanged;
+        }
         ApplyFilter();
     }
 
@@ -387,6 +391,8 @@ public partial class ReplacementsView : UserControl
             AddFail("That year doesn't look right — four digits, or leave it blank.");
             return;
         }
+
+        if (The1001.Find(title, artist, year) is { } on1001) { AddFail(The1001.AlreadyOn(on1001)); return; }
 
         var (outcome, match) = ReplacementCandidates.Classify(_all, title, artist);
         CandidateAlbum album;

@@ -123,10 +123,11 @@ public partial class ShortlistPage : UserControl, IPage
             return;
         }
 
-        // A note is per-attempt feedback, not a fact about the album — start every session clean.
+        // A note is per-attempt feedback, not a fact about the album — start every session clean,
+        // but for one that's on the 1001 already.
         foreach (var album in _all)
         {
-            album.Note = "";
+            album.Note = ReplacementCandidates.On1001Note(album);
             Watch(album);
         }
 
@@ -172,7 +173,7 @@ public partial class ShortlistPage : UserControl, IPage
                     NumberedList.Matches(a.Title, album.Title) && NumberedList.Matches(a.Artist, album.Artist));
                 if (mine is null)
                 {
-                    album.Note = "";
+                    album.Note = ReplacementCandidates.On1001Note(album);
                     Watch(album);
                     _all.Add(album);
                     changed = true;
@@ -363,7 +364,9 @@ public partial class ShortlistPage : UserControl, IPage
                     if (genre is { } g && album.Genre.Trim().Length == 0) { album.Genre = g.Genre; changed = true; }
                 }
                 finally { _holdPersist = false; }
-                if (changed) { found++; Persist(); }
+                // Another page may have ruled on an album since this list was read — a Keep on the
+                // Playlists page — and saving without its decision would put it back to undecided.
+                if (changed) { found++; FoldInSavedChanges(); Persist(); }
 
                 done++;
 
@@ -378,7 +381,7 @@ public partial class ShortlistPage : UserControl, IPage
         {
             _prefetching = false;
             LookupSpinner.IsVisible = false;
-            if (found > 0) Persist();
+            if (found > 0) { FoldInSavedChanges(); Persist(); }
             if (!token.IsCancellationRequested)
             {
                 int stillMissing = _all.Count(a =>

@@ -61,6 +61,14 @@ public partial class AlbumListView : UserControl
         Loaded += (_, _) => { AttachScroll(); Load1001(); };
         Rows.TemplateApplied += (_, _) => AttachScroll();
         UpdateSortIndicators();
+
+        // A Keep on the Shortlist or Playlist 2 tab: drop the copies here so they're read again.
+        Operations.ListsChanged += () => Dispatcher.UIThread.Post(() =>
+        {
+            _cache.Remove(TabMustHear);
+            _cache.Remove(TabReplacements);
+            if (_active != Tab1001) _ = LoadLiveListAsync(_active);
+        });
     }
 
     private void Load1001()
@@ -91,6 +99,7 @@ public partial class AlbumListView : UserControl
         try
         {
             var live = await RatingSession.LoadAsync(sheets.Client, sheets.AlbumsTab, sheets.StarredTab);
+            The1001.Remember(live.AllAlbums);
             var rows = live.AllAlbums
                 .Select(a => new ViewRow(a.Number, a.Rating, a.Title, a.Artist, a.Year,
                                          sheetRow: a.SheetRow))

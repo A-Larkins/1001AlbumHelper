@@ -104,6 +104,7 @@ public partial class PlaylistView : UserControl
                 new[] { entry }, cacheLocally: false, progress: Note);
 
             Note(intake.Problem is not null ? $"⚠ {intake.Problem}"
+                 : intake.On1001 is { Count: > 0 } ? $"Not added. {intake.Summary}"
                  : intake.Added.Count > 0 ? $"✓ {entry.Title} is on the shortlist. {intake.Summary}".TrimEnd()
                  : $"{entry.Title} was already on the shortlist. {intake.Summary}".TrimEnd());
         }

@@ -41,6 +41,9 @@ public partial class InsightsPage : UserControl, IPage
     public InsightsPage()
     {
         InitializeComponent();
+
+        // Rebuilt on the next visit, so a replacement kept elsewhere is counted.
+        Operations.ListsChanged += () => _loaded = false;
     }
 
     private bool _loaded;
