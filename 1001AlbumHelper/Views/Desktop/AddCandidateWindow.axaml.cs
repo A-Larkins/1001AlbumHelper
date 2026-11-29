@@ -63,6 +63,8 @@ public partial class AddCandidateWindow : Window
             return;
         }
 
+        if (The1001.Find(title, artist, year) is { } on1001) { Fail(The1001.AlreadyOn(on1001)); return; }
+
         var (outcome, match) = ReplacementCandidates.Classify(_existing, title, artist);
         switch (outcome)
         {

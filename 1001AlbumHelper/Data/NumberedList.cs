@@ -45,7 +45,7 @@ public static class NumberedList
             var r = raw[i];
             string Cell(int c) => c < r.Count ? r[c].Trim() : "";
 
-            var row = new Row(i + 1, Cell(0), Cell(1), Cell(2), Cell(3));
+            var row = new Row(i + 1, Cell(0), Cell(1), DiscogsApiClient.CleanArtist(Cell(2)), Cell(3));
             if (int.TryParse(Cell(0), out _)) rows.Add(row);
             // An album typed in without a number still counts — but a wholly blank row doesn't.
             else if (row.Title.Length > 0 || row.Artist.Length > 0) unnumbered.Add(row);

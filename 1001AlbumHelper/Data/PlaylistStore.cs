@@ -145,6 +145,11 @@ public sealed class PlaylistStore
             {
                 entries = JsonSerializer.Deserialize<List<PlaylistEntry>>(File.ReadAllText(path), Options)
                           ?? new List<PlaylistEntry>();
+
+                // Albums queued before the lists' readers dropped Discogs' numbering are saved as
+                // "Oasis (2)", and wouldn't be recognized as the list's "Oasis".
+                for (int i = 0; i < entries.Count; i++)
+                    entries[i] = entries[i] with { Artist = DiscogsApiClient.CleanArtist(entries[i].Artist ?? "") };
             }
             catch { entries = new List<PlaylistEntry>(); } // a corrupt file shouldn't brick the tab
         }

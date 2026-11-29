@@ -123,10 +123,11 @@ public partial class ShortlistPage : UserControl, IPage
             return;
         }
 
-        // A note is per-attempt feedback, not a fact about the album — start every session clean.
+        // A note is per-attempt feedback, not a fact about the album — start every session clean,
+        // but for one that's on the 1001 already.
         foreach (var album in _all)
         {
-            album.Note = "";
+            album.Note = ReplacementCandidates.On1001Note(album);
             Watch(album);
         }
 
@@ -147,6 +148,11 @@ public partial class ShortlistPage : UserControl, IPage
 
     private void OnAlbumChanged(object? sender, PropertyChangedEventArgs e)
     {
+        // The year is what tells self-titled albums apart, so the 1001 note may no longer hold.
+        if (e.PropertyName == nameof(CandidateAlbum.Year) && sender is CandidateAlbum changed
+            && The1001.IsAlreadyOnNote(changed.Note))
+            changed.Note = ReplacementCandidates.On1001Note(changed);
+
         if (!_holdPersist && e.PropertyName is nameof(CandidateAlbum.Year) or nameof(CandidateAlbum.Genre)) Persist();
     }
 
@@ -172,7 +178,7 @@ public partial class ShortlistPage : UserControl, IPage
                     NumberedList.Matches(a.Title, album.Title) && NumberedList.Matches(a.Artist, album.Artist));
                 if (mine is null)
                 {
-                    album.Note = "";
+                    album.Note = ReplacementCandidates.On1001Note(album);
                     Watch(album);
                     _all.Add(album);
                     changed = true;
@@ -304,11 +310,7 @@ public partial class ShortlistPage : UserControl, IPage
         // rate, which is exactly what the spacing exists to avoid.
         if (_prefetching) return;
 
-        var missing = _all
-            .Where(a => a.Status == CandidateStatus.Pending
-                        && ((_discogs is not null && a.Year.Trim().Length == 0)
-                            || (a.Genre.Trim().Length == 0 && !_genreAsked.Contains(GenreKey(a)))))
-            .ToList();
+        var missing = _all.Where(NeedsDetails).ToList();
 
         // Nothing to do is the normal case once the years have been cached — claim the flag and
         // start the spinner only past this point, or that path would leave both stuck on.
@@ -322,8 +324,10 @@ public partial class ShortlistPage : UserControl, IPage
 
         try
         {
-            foreach (var album in missing)
+            // By index, since albums another page adds meanwhile join the end.
+            for (int i = 0; i < missing.Count; i++)
             {
+                var album = missing[i];
                 if (token.IsCancellationRequested) break;
 
                 bool needYear = _discogs is not null && album.Year.Trim().Length == 0;
@@ -363,7 +367,17 @@ public partial class ShortlistPage : UserControl, IPage
                     if (genre is { } g && album.Genre.Trim().Length == 0) { album.Genre = g.Genre; changed = true; }
                 }
                 finally { _holdPersist = false; }
-                if (changed) { found++; Persist(); }
+                // Another page may have ruled on an album since this list was read — a Keep on the
+                // Playlists page — and saving without its decision would put it back to undecided.
+                if (changed)
+                {
+                    found++;
+                    int known = _all.Count;
+                    FoldInSavedChanges();
+                    // Taken in here, they won't count as new on the next visit, so look them up now.
+                    missing.AddRange(_all.Skip(known).Where(NeedsDetails));
+                    Persist();
+                }
 
                 done++;
 
@@ -378,7 +392,7 @@ public partial class ShortlistPage : UserControl, IPage
         {
             _prefetching = false;
             LookupSpinner.IsVisible = false;
-            if (found > 0) Persist();
+            if (found > 0) { FoldInSavedChanges(); Persist(); }
             if (!token.IsCancellationRequested)
             {
                 int stillMissing = _all.Count(a =>
@@ -389,6 +403,11 @@ public partial class ShortlistPage : UserControl, IPage
             }
         }
     }
+
+    private bool NeedsDetails(CandidateAlbum a) =>
+        a.Status == CandidateStatus.Pending
+        && ((_discogs is not null && a.Year.Trim().Length == 0)
+            || (a.Genre.Trim().Length == 0 && !_genreAsked.Contains(GenreKey(a))));
 
     /// <summary>The album's release year according to Discogs, or null if it couldn't be found.</summary>
     /// <summary>Genres already on the shortlist, by artist, for <see cref="AlbumGenres"/>' last resort.</summary>
@@ -543,7 +562,7 @@ public partial class ShortlistPage : UserControl, IPage
         {
             album = form.Reopened;
             album.Status = CandidateStatus.Pending;
-            album.Note = "";
+            album.Note = ReplacementCandidates.On1001Note(album);
         }
         else
         {
@@ -573,7 +592,7 @@ public partial class ShortlistPage : UserControl, IPage
 
         var album = _lastDropped;
         album.Status = CandidateStatus.Pending;
-        album.Note = "";
+        album.Note = ReplacementCandidates.On1001Note(album);
         _lastDropped = null;
         UndoButton.IsEnabled = false;
 

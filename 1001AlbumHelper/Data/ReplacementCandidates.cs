@@ -154,6 +154,15 @@ public static class ReplacementCandidates
     };
 
     /// <summary>
+    /// The note a row opens with: that an undecided album is already on the 1001, for the ones that
+    /// got on to the shortlist before anything checked. Blank otherwise.
+    /// </summary>
+    public static string On1001Note(CandidateAlbum album) =>
+        album.Status == CandidateStatus.Pending
+        && The1001.Find(album.Title, album.Artist, album.Year) is { } on1001
+            ? The1001.AlreadyOn(on1001) : "";
+
+    /// <summary>
     /// Works out what adding <paramref name="title"/> by <paramref name="artist"/> would mean.
     /// <para>
     /// Matching is the same loose comparison the sheet uses, so punctuation and a leading "the"

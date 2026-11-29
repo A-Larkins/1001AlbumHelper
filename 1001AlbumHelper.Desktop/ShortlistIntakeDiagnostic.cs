@@ -50,11 +50,12 @@ public static class ShortlistIntakeDiagnostic
 
         // The whole playlist, exactly as a pull would ask it. Merged into the list we just read and
         // hold in memory — saved nowhere.
-        var result = ShortlistIntake.Merge(shortlist, albums);
+        var result = ShortlistIntake.Merge(shortlist, albums, The1001.Entries);
 
         Console.WriteLine($"▶ A pull would add {result.Added.Count} to the shortlist:");
         foreach (var album in result.Added) Console.WriteLine($"   + {album.Display}");
         foreach (var album in result.PreviouslyDropped) Console.WriteLine($"   · {album.Display} — dropped before, left alone");
+        foreach (var album in result.On1001!) Console.WriteLine($"   · {The1001.AlreadyOn(album)}");
 
         // Reading Discogs is as read-only as reading the sheet, and the years are half the point of
         // the exercise: it's what the shortlist sorts by and what keeping an album demands.

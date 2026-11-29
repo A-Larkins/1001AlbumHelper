@@ -117,7 +117,7 @@ public sealed class RatingSession
                 Number: Cell(0),
                 Rating: Cell(1),
                 Title: Cell(2),
-                Artist: Cell(3),
+                Artist: DiscogsApiClient.CleanArtist(Cell(3)), // the sheet has Discogs' "Oasis (2)"
                 Year: Cell(4),
                 Genre: Cell(5)));
         }

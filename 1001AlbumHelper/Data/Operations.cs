@@ -563,6 +563,13 @@ public static class Operations
     /// </summary>
     public static async Task SyncAllAsync()
     {
+        // Even when it stops partway: what it wrote before that is on the sheet.
+        try { await SyncAllListsAsync(); }
+        finally { ListsChanged?.Invoke(); }
+    }
+
+    private static async Task SyncAllListsAsync()
+    {
         Console.WriteLine("\n=== Sync all ===\n");
 
         var cfg = LoadSheetsConfig();
@@ -642,6 +649,13 @@ public static class Operations
         string? Error = null,
         DateTime? CachedAt = null);
 
+    /// <summary>
+    /// Raised after a write to the replacements list or a sync of both lists, finished or not, so
+    /// screens showing a copy re-read it. Rating an album doesn't raise it: see RatingChanges. Without this, an album kept from a playlist was on the sheet but not in Browse,
+    /// which looked exactly like the keep having failed. May arrive on any thread.
+    /// </summary>
+    public static event Action? ListsChanged;
+
     /// <summary>Reads every list in one pass. Read-only — nothing is written.</summary>
     public static async Task<AllLists> LoadAllListsAsync()
     {
@@ -668,6 +682,7 @@ public static class Operations
             var replacements = await NumberedList.ReadAsync(writer, cfg.ReplacementsTab);
             var lists = new AllLists(master.AllAlbums, mustHear.Rows, replacements.Rows);
             SaveListsSnapshot(lists);
+            The1001.Remember(master.AllAlbums);
             return lists;
         }
         catch (Exception ex)
@@ -707,7 +722,7 @@ public static class Operations
         catch { /* a cache that can't be written just means no offline fallback */ }
     }
 
-    private static AllLists? LoadListsSnapshot()
+    internal static AllLists? LoadListsSnapshot()
     {
         try
         {
@@ -862,7 +877,7 @@ public static class Operations
         bool cacheLocally, Action<string>? progress = null)
     {
         // The album's own name, not the pressing's — see the note above.
-        string title = DiscogsApiClient.BareTitle(album.Title);
+        string title = The1001.ListName(The1001.Entries, album.Title, album.Artist, album.Year);
         string artist = album.Artist;
 
         // A year is what the replacements list slots by, so it isn't optional here. Apple Music's
@@ -1334,16 +1349,9 @@ public static class Operations
 
             // 2. Already on the canonical 1001 list?
             var master = await RatingSession.LoadAsync(client, albumsTab, starredTab);
-            var onMaster = master.AllAlbums.FirstOrDefault(a =>
-                NumberedList.Matches(a.Title, title) && NumberedList.Matches(a.Artist, artist));
-            if (onMaster is not null)
+            if (The1001.Find(master.AllAlbums.Select(The1001.From), title, artist, year.ToString()) is { } onMaster)
             {
-                string rating = string.IsNullOrWhiteSpace(onMaster.Rating)
-                    ? "not yet rated"
-                    : $"rated {onMaster.Rating}";
-                string detail = $"Already on the 1001 list at #{onMaster.Number} ({rating}) " +
-                                $"— “{onMaster.Title}” by {onMaster.Artist} ({onMaster.Year}). " +
-                                "Replacements are for albums the 1001 list doesn't have.";
+                string detail = The1001.AlreadyOn(onMaster);
                 Console.WriteLine($"⚠️  {detail}");
                 return new AddResult(AddOutcome.AlreadyIn1001, null, detail);
             }
@@ -1363,8 +1371,10 @@ public static class Operations
                 : null;
             if (warning is not null) Console.WriteLine($"ℹ️  {warning}");
 
-            int position = await NumberedList.InsertByYearAsync(
-                client, replacementsTab, title, artist, year);
+            int position;
+            // Even on a failure: the row may be in and only the renumbering after it have failed.
+            try { position = await NumberedList.InsertByYearAsync(client, replacementsTab, title, artist, year); }
+            finally { ListsChanged?.Invoke(); }
             Console.WriteLine($"✓ Added “{title}” ({year}) to \"{replacementsTab}\" at #{position}.");
             return new AddResult(AddOutcome.Added, position, null, warning);
         }

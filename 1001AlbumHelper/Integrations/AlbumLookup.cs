@@ -75,7 +75,13 @@ public static class AlbumLookup
     }
 
     /// <summary>What a form should say about an album that was just picked from the dropdown.</summary>
-    public static string Picked(AlbumSuggestion pick) => string.IsNullOrEmpty(pick.Year)
-        ? $"Discogs has no year for “{pick.Title}” — fill it in yourself."
-        : $"Filled in from Discogs: {pick.Artist}, {pick.Year}.";
+    public static string Picked(AlbumSuggestion pick)
+    {
+        string filled = string.IsNullOrEmpty(pick.Year)
+            ? $"Discogs has no year for “{pick.Title}” — fill it in yourself."
+            : $"Filled in from Discogs: {pick.Artist}, {pick.Year}.";
+
+        // Said at the pick rather than only on Add, before any more typing goes into it.
+        return The1001.Remark(pick.Title, pick.Artist, pick.Year) is { } remark ? $"{filled}\n{remark}" : filled;
+    }
 }
