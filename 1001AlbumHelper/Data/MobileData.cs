@@ -29,7 +29,7 @@ public static class MobileData
             if (cells.Count < 5) continue;
             string number = cells[0].Trim();
             if (number.Length == 0) continue;
-            rows.Add(new ViewRow(number, cells[1].Trim(), cells[2].Trim(), cells[3].Trim(), cells[4].Trim()));
+            rows.Add(new ViewRow(number, cells[1].Trim(), cells[2].Trim(), DiscogsApiClient.CleanArtist(cells[3]), cells[4].Trim()));
         }
         return rows;
     }

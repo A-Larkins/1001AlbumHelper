@@ -88,6 +88,24 @@ public class The1001Tests
         finally { Operations.ListsChanged -= Note; }
     }
 
+    [Fact]
+    public async Task Discogs_artist_numbers_in_the_sheet_are_not_shown()
+    {
+        var sheets = new FakeSheets("M", new[]
+            {
+                new[] { "#", "Rating", "Album", "Artist", "Year", "Genre" },
+                new[] { "768", "", "Definitely Maybe", "Oasis (2)", "1994", "" },
+            })
+            .Add("S", new[]
+            {
+                new[] { "#", "Album", "Artist", "Year" },
+                new[] { "1", "Bad Co", "Bad Company (3)", "1974" },
+            });
+
+        Assert.Equal("Oasis", (await RatingSession.LoadAsync(sheets, "M", "S")).AllAlbums.Single().Artist);
+        Assert.Equal("Bad Company", (await NumberedList.ReadAsync(sheets, "S")).Rows.Single().Artist);
+    }
+
     private static FakeSheets Sheets() =>
         new FakeSheets("R", new[] { new[] { "#", "Album", "Artist", "Year" } })
             .Add("M", new[]
