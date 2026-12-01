@@ -319,18 +319,26 @@ public partial class RateView : UserControl
         await RateAsync(rating);
     }
 
+    /// <summary>Takes the current album's rating away, so it's unrated again.</summary>
+    private async void OnClear(object? sender, RoutedEventArgs e)
+    {
+        if (RatingSession.IsRated(_session?.Current?.Rating ?? "")) await RateAsync("");
+    }
+
+    /// <param name="rating">One of the four symbols, or blank to take the rating away.</param>
     private async Task RateAsync(string rating)
     {
         if (_busy || _session?.Current is null) return;
 
+        bool clearing = rating.Length == 0;
         _busy = true;
         SetControlsEnabled(false);
-        StatusText.Text = $"Saving {rating}…";
+        StatusText.Text = clearing ? "Removing the rating…" : $"Saving {rating}…";
 
         try
         {
-            var result = await _session.RateCurrentAsync(rating);
-            StatusText.Text = "✓ Saved" + (result.MustHearNote is null ? "" : $" · {result.MustHearNote}");
+            var result = clearing ? await _session.ClearCurrentAsync() : await _session.RateCurrentAsync(rating);
+            StatusText.Text = (clearing ? "✓ Unrated, back in Next up" : "✓ Saved") + (result.MustHearNote is null ? "" : $" · {result.MustHearNote}");
         }
         catch (Exception ex)
         {
@@ -392,6 +400,7 @@ public partial class RateView : UserControl
             });
             SetRatingButtonsEnabled(false);
             SkipButton.IsEnabled = false;
+            ClearButton.IsVisible = false;
             return;
         }
 
@@ -407,6 +416,8 @@ public partial class RateView : UserControl
         // Rating an album that already has one is a *change*, so say what's being changed from.
         CurrentRatingText.IsVisible = RatingSession.IsRated(album.Rating);
         CurrentRatingText.Text = $"currently rated {album.Rating} — pick again to change it";
+        ClearButton.IsVisible = CurrentRatingText.IsVisible;
+        ClearButton.Content = $"Remove {album.Rating}";
 
         _ = ShowArtAsync(album);
     }
@@ -465,5 +476,6 @@ public partial class RateView : UserControl
     {
         foreach (var child in RatingRow.Children)
             if (child is Button b) b.IsEnabled = on;
+        ClearButton.IsEnabled = on;
     }
 }

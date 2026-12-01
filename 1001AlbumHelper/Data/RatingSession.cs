@@ -54,9 +54,11 @@ public sealed class RatingSession
     private readonly List<AlbumEntry> _all;
     private List<AlbumEntry> _queue = new();
     private int _index;
+    private int _savesSeen; // how much of RatingChanges this session already has
 
-    private RatingSession(ISheetsClient writer, string tab, string mustHearTab, List<AlbumEntry> all)
+    private RatingSession(ISheetsClient writer, string tab, string mustHearTab, List<AlbumEntry> all, int savesSeen)
     {
+        _savesSeen = savesSeen;
         _writer = writer;
         _tab = tab;
         _mustHearTab = mustHearTab;
@@ -90,6 +92,7 @@ public sealed class RatingSession
     /// <summary>Reads the master list and prepares a session. Read-only.</summary>
     public static async Task<RatingSession> LoadAsync(ISheetsClient writer, string tab, string mustHearTab)
     {
+        int savesSeen = RatingChanges.Saves; // before the read, so a save during it isn't missed
         var rows = await writer.ReadTabAsync(tab, "A1:F");
 
         // Find the header row ("#", "Rating", …) so the legend block above it is skipped
@@ -126,7 +129,7 @@ public sealed class RatingSession
             throw new InvalidOperationException($"Tab \"{tab}\" doesn't look the way the app expects — {problem} "
                 + "Nothing will be written until it does: rating writes into column B by position.");
 
-        return new RatingSession(writer, tab, mustHearTab, all);
+        return new RatingSession(writer, tab, mustHearTab, all, savesSeen);
     }
 
     /// <summary>
@@ -154,7 +157,8 @@ public sealed class RatingSession
     /// <summary>
     /// Rebuilds the queue for a mode/order. Albums rated during this session drop out — except in
     /// <see cref="RatingMode.Revisit"/>, whose queue is defined by a rating being *present*, so a
-    /// re-rated album stays in it (under the new symbol) rather than vanishing mid-run.
+    /// re-rated album stays in it (under the new symbol) rather than vanishing mid-run. An album
+    /// whose rating was taken away is back in Next up.
     /// <para>
     /// <paramref name="ratingFilter"/> narrows Revisit to a single symbol. The other two modes
     /// ignore it: their queues are defined by the rating being absent.
@@ -162,22 +166,69 @@ public sealed class RatingSession
     /// </summary>
     public void Rebuild(RatingMode mode, bool shuffle, string? ratingFilter = null)
     {
+        TakeInChanges();
         Mode = mode;
         Shuffle = shuffle;
         RatingFilter = mode == RatingMode.Revisit ? ratingFilter : null;
 
-        var matching = _all.Where(a => mode switch
-        {
-            RatingMode.NextUp => string.IsNullOrWhiteSpace(a.Rating),
-            RatingMode.Backfill => a.Rating == Listened,
-            _ => RatingFilter is null ? IsRated(a.Rating) : a.Rating == RatingFilter,
-        });
-
         // Ascending means "by position on the list", which is what the # column encodes.
-        _queue = matching.OrderBy(a => a.SheetRow).ToList();
+        _queue = _all.Where(Belongs).OrderBy(a => a.SheetRow).ToList();
         if (shuffle) Shuffle_(_queue);
 
         _index = 0;
+    }
+
+    /// <summary>Whether the current queue is the one for an album rated like this.</summary>
+    private bool Belongs(AlbumEntry album) => Mode switch
+    {
+        RatingMode.NextUp => string.IsNullOrWhiteSpace(album.Rating),
+        RatingMode.Backfill => album.Rating == Listened,
+        _ => RatingFilter is null ? IsRated(album.Rating) : album.Rating == RatingFilter,
+    };
+
+    /// <summary>
+    /// Catches the queue up with ratings saved by another session — Browse's ✎ window — without
+    /// losing its place: albums that no longer belong drop out of what's ahead, and ones that now do
+    /// (a rating taken away, for Next up) join it in list order. What's already behind is left be.
+    /// </summary>
+    public void Refresh()
+    {
+        foreach (int row in TakeInChanges())
+        {
+            var album = _all.First(a => a.SheetRow == row);
+            int at = _queue.FindIndex(a => a.SheetRow == row);
+
+            if (at >= 0) _queue[at] = album;
+            if (at >= _index && !Belongs(album)) _queue.RemoveAt(at);
+            if ((at >= 0 && at >= _index) || !Belongs(album)) continue;
+
+            // Rated earlier in this run and now unrated again: it comes round a second time.
+            if (at >= 0) { _queue.RemoveAt(at); _index--; }
+
+            int to = Shuffle ? Random.Shared.Next(_index, _queue.Count + 1)
+                             : _queue.FindIndex(_index, a => a.SheetRow > row);
+            _queue.Insert(to < 0 ? _queue.Count : to, album);
+        }
+    }
+
+    /// <summary>
+    /// Brings the master snapshot up to date with every rating saved since it was read, and returns
+    /// the rows that differ. A row that holds another album by now is left alone.
+    /// </summary>
+    private IReadOnlyList<int> TakeInChanges()
+    {
+        var changes = RatingChanges.Since(_savesSeen);
+        _savesSeen += changes.Count;
+
+        var changed = new List<int>();
+        foreach (var change in changes)
+        {
+            int at = _all.FindIndex(a => a.SheetRow == change.SheetRow && a.Title == change.Title);
+            if (at < 0 || _all[at].Rating == change.Rating) continue;
+            _all[at] = _all[at] with { Rating = change.Rating };
+            changed.Add(change.SheetRow);
+        }
+        return changed.Distinct().ToList();
     }
 
     private static void Shuffle_(List<AlbumEntry> list)
@@ -258,7 +309,15 @@ public sealed class RatingSession
     /// Writes <paramref name="rating"/> to the current album's cell and advances. A ⭐ also gets
     /// added to the Must Hear list, slotted in by year and renumbered.
     /// </summary>
-    public async Task<RateResult> RateCurrentAsync(string rating)
+    public Task<RateResult> RateCurrentAsync(string rating) => SaveCurrentAsync(rating);
+
+    /// <summary>
+    /// Takes the current album's rating away, blanking its cell, and advances — for one given by
+    /// mistake. Unrated again, the album goes back into Next up; losing a ⭐ takes it off Must Hear.
+    /// </summary>
+    public Task<RateResult> ClearCurrentAsync() => SaveCurrentAsync("");
+
+    private async Task<RateResult> SaveCurrentAsync(string rating)
     {
         var album = Current ?? throw new InvalidOperationException("Nothing left to rate.");
 
@@ -277,7 +336,7 @@ public sealed class RatingSession
 
         string cell = $"B{album.SheetRow}";
         await _writer.UpdateCellAsync(_tab, cell, rating);
-        Console.WriteLine($"{rating} → {cell}  {album.Title} — {album.Artist} ({album.Year})");
+        Console.WriteLine($"{(rating.Length > 0 ? rating : "(rating removed)")} → {cell}  {album.Title} — {album.Artist} ({album.Year})");
 
         // Keep both in-memory copies in step: the master snapshot so a rebuild won't offer this
         // album again, and the queue entry so stepping Back onto it shows what's now on the sheet.
@@ -286,7 +345,7 @@ public sealed class RatingSession
         _queue[_index] = _queue[_index] with { Rating = rating };
 
         // …and tell the rest of the app, whose lists may be showing an older copy of this album.
-        RatingChanges.Record(album.Title, album.Artist, rating);
+        RatingChanges.Record(album.SheetRow, album.Title, album.Artist, rating);
 
         _index++;
 

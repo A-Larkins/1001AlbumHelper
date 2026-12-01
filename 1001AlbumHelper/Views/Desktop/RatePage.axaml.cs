@@ -75,7 +75,14 @@ public partial class RatePage : UserControl, IPage
     {
         // Keyboard rating (1-4, S, B) needs focus somewhere inside the page.
         Focus();
-        if (_loaded) return;
+        if (_loaded)
+        {
+            // Browse's ✎ window may have rated, or unrated, albums since this was last on screen.
+            if (_session is null || _busy) return;
+            _session.Refresh();
+            Render();
+            return;
+        }
         _loaded = true;
         await LoadAsync();
     }
@@ -160,19 +167,31 @@ public partial class RatePage : UserControl, IPage
         await RateAsync(rating);
     }
 
+    private async void OnClear(object? sender, RoutedEventArgs e) => await ClearAsync();
+
+    /// <summary>Takes the current album's rating away, so it's unrated again. Nothing to do if it has none.</summary>
+    private async Task ClearAsync()
+    {
+        if (RatingSession.IsRated(_session?.Current?.Rating ?? "")) await RateAsync("");
+    }
+
+    /// <param name="rating">One of the four symbols, or blank to take the rating away.</param>
     private async Task RateAsync(string rating)
     {
         if (_busy || _session?.Current is null) return;
 
+        bool clearing = rating.Length == 0;
         _busy = true;
         SetControlsEnabled(false);
-        StatusText.Text = $"Saving {rating}…";
+        StatusText.Text = clearing ? "Removing the rating…" : $"Saving {rating}…";
 
         try
         {
-            var result = await _session.RateCurrentAsync(rating);
+            var result = clearing ? await _session.ClearCurrentAsync() : await _session.RateCurrentAsync(rating);
             _applied[result.Album.SheetRow] = rating;
-            StatusText.Text = $"✓ {rating} saved for “{result.Album.Title}” → {result.Cell}"
+            StatusText.Text = (clearing
+                                ? $"✓ “{result.Album.Title}” is unrated again, back in Next up"
+                                : $"✓ {rating} saved for “{result.Album.Title}” → {result.Cell}")
                             + (result.MustHearNote is null ? "" : $"  ·  {result.MustHearNote}");
         }
         catch (Exception ex)
@@ -227,6 +246,7 @@ public partial class RatePage : UserControl, IPage
         };
 
         if (rating is not null) { e.Handled = true; await RateAsync(rating); }
+        else if (e.Key is Key.D0 or Key.NumPad0) { e.Handled = true; await ClearAsync(); }
         else if (e.Key == Key.S) { e.Handled = true; OnSkip(this, new RoutedEventArgs()); }
         else if (e.Key == Key.B) { e.Handled = true; OnBack(this, new RoutedEventArgs()); }
     }
@@ -258,6 +278,7 @@ public partial class RatePage : UserControl, IPage
             });
             SetRatingButtonsEnabled(false);
             SkipButton.IsEnabled = false;
+            ClearButton.IsVisible = false;
             return;
         }
 
@@ -270,6 +291,8 @@ public partial class RatePage : UserControl, IPage
         // Rating an album that already has one is a *change*, so say what's being changed from.
         CurrentRatingText.IsVisible = RatingSession.IsRated(album.Rating);
         CurrentRatingText.Text = $"currently rated {album.Rating} — pick again to change it";
+        ClearButton.IsVisible = CurrentRatingText.IsVisible;
+        ClearButton.Content = $"Remove {album.Rating}  (0)";
         TitleText.Text = album.Title;
         ArtistText.Text = album.Artist;
         YearText.Text = album.Year;
@@ -336,5 +359,6 @@ public partial class RatePage : UserControl, IPage
     {
         foreach (var child in RatingRow.Children)
             if (child is Button b) b.IsEnabled = on;
+        ClearButton.IsEnabled = on;
     }
 }
