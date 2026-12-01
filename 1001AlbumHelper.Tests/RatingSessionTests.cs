@@ -346,6 +346,116 @@ public class RatingSessionTests : IDisposable
     }
 
     [Fact]
+    public async Task Removing_a_star_unrates_the_album_and_takes_it_off_must_hear()
+    {
+        var sheets = Sheet(
+            Album(1, "⭐", "Starred", "A", "1970"),
+            Album(2, "", "Unrated", "B", "1980"));
+        sheets.Add(MustHear, new List<string[]>
+        {
+            new[] { "#", "Album", "Artist", "Year" },
+            new[] { "1", "Starred", "A", "1970" },
+        });
+
+        var session = await OpenAsync(sheets);
+        session.Rebuild(RatingMode.Revisit, shuffle: false, ratingFilter: "⭐");
+        var result = await session.ClearCurrentAsync();
+
+        Assert.Equal("", sheets.Cell(Albums, "B3"));
+        Assert.Single(sheets.Rows(MustHear)); // the header, and nothing else
+        Assert.Contains("removed", result.MustHearNote);
+
+        // Unrated again, so it's Next up's to offer and no longer Revisit's.
+        session.Rebuild(RatingMode.NextUp, shuffle: false);
+        Assert.Equal("Starred", session.Current!.Title);
+        Assert.Equal(2, session.Remaining);
+        session.Rebuild(RatingMode.Revisit, shuffle: false);
+        Assert.Equal(0, session.Remaining);
+    }
+
+    [Fact]
+    public async Task Removing_a_rating_that_was_not_a_star_leaves_must_hear_alone()
+    {
+        var sheets = Sheet(Album(1, "👍", "Liked", "A", "1970"));
+
+        var session = await OpenAsync(sheets);
+        session.Rebuild(RatingMode.Revisit, shuffle: false);
+        var result = await session.ClearCurrentAsync();
+
+        Assert.Equal("", sheets.Cell(Albums, "B3"));
+        Assert.Null(result.MustHearNote);
+
+        // …and a list showing the old rating loses it too.
+        var stale = new ViewRow("1", "👍", "Liked", "A", "1970");
+        RatingChanges.ApplyTo(new[] { stale });
+        Assert.Equal("", stale.Rating);
+    }
+
+    [Fact]
+    public async Task A_rating_removed_in_another_window_puts_the_album_back_in_this_queue()
+    {
+        var sheets = Sheet(
+            Album(1, "", "First", "A", "1970"),
+            Album(2, "👍", "Liked", "B", "1971"),
+            Album(3, "", "Third", "C", "1972"));
+
+        var rate = await OpenAsync(sheets);
+        rate.Rebuild(RatingMode.NextUp, shuffle: false);
+
+        var browse = await OpenAsync(sheets);
+        browse.Rebuild(RatingMode.Revisit, shuffle: false);
+        await browse.ClearCurrentAsync();
+
+        rate.Refresh();
+        Assert.Equal("First", rate.Current!.Title); // its place is kept
+        Assert.Equal("Liked", rate.Next!.Title);    // in list order
+        Assert.Equal(3, rate.Remaining);
+        rate.Refresh(); // nothing new: nothing doubles up
+        Assert.Equal(3, rate.Remaining);
+    }
+
+    [Fact]
+    public async Task An_album_rated_then_unrated_in_another_window_comes_round_again()
+    {
+        var sheets = Sheet(
+            Album(1, "", "First", "A", "1970"),
+            Album(2, "", "Second", "B", "1971"));
+
+        var rate = await OpenAsync(sheets);
+        rate.Rebuild(RatingMode.NextUp, shuffle: false);
+        await rate.RateCurrentAsync("👍");
+
+        var browse = await OpenAsync(sheets);
+        browse.Rebuild(RatingMode.Revisit, shuffle: false);
+        await browse.ClearCurrentAsync();
+
+        rate.Refresh();
+        Assert.Equal("First", rate.Current!.Title);
+        Assert.Equal(2, rate.Remaining);
+        Assert.False(rate.CanGoBack); // moved, not copied
+    }
+
+    [Fact]
+    public async Task An_album_rated_in_another_window_drops_out_of_this_queue()
+    {
+        var sheets = Sheet(
+            Album(1, "", "First", "A", "1970"),
+            Album(2, "", "Second", "B", "1971"));
+
+        var rate = await OpenAsync(sheets);
+        rate.Rebuild(RatingMode.NextUp, shuffle: false);
+
+        var browse = await OpenAsync(sheets);
+        browse.Rebuild(RatingMode.Revisit, shuffle: false);
+        browse.FocusOn(3);
+        await browse.RateCurrentAsync("👍");
+
+        rate.Refresh();
+        Assert.Equal("Second", rate.Current!.Title);
+        Assert.Equal(1, rate.Remaining);
+    }
+
+    [Fact]
     public async Task Finding_an_album_narrows_on_every_term()
     {
         var sheets = Sheet(

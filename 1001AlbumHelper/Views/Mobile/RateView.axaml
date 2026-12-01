@@ -139,11 +139,14 @@
           </Button>
         </Grid>
 
-        <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" Margin="0,12,0,0">
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6" Margin="0,12,0,0">
           <TextBlock Grid.Column="0" x:Name="StatusText" Classes="caption" Text=""
                      TextWrapping="Wrap" VerticalAlignment="Center" />
-          <Button Grid.Column="1" x:Name="BackButton" Classes="chip quiet" Content="Back" Click="OnBack" />
-          <Button Grid.Column="2" x:Name="SkipButton" Classes="chip quiet" Content="Skip" Click="OnSkip" />
+          <!-- Only for an album that has a rating to take away. -->
+          <Button Grid.Column="1" x:Name="ClearButton" Classes="chip quiet" Content="Remove" Click="OnClear"
+                  IsVisible="False" />
+          <Button Grid.Column="2" x:Name="BackButton" Classes="chip quiet" Content="Back" Click="OnBack" />
+          <Button Grid.Column="3" x:Name="SkipButton" Classes="chip quiet" Content="Skip" Click="OnSkip" />
         </Grid>
 
       </Grid>

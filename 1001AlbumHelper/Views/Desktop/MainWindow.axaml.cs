@@ -156,9 +156,9 @@ public partial class MainWindow : Window
         NavInsights.Classes.Set("on", section == Section.Insights);
         NavTools.Classes.Set("on", section == Section.Tools);
 
-        // Ratings made on the Rate page show up in Browse without re-reading the sheet.
-        if (page is BrowsePage browse && _pages.TryGetValue(Section.Rate, out var rate))
-            browse.ApplyRatings(((RatePage)rate).RatingsApplied);
+        // Ratings made on the Rate page show up in Browse without re-reading the sheet. Every rater's,
+        // not just that page's: its older save mustn't undo one made since in Browse's own ✎ window.
+        if (page is BrowsePage browse) browse.ApplyRatings(RatingChanges.BySheetRow());
 
         (page as IPage)?.OnShown();
         if (section == Section.Export) _ = RefreshExportCountsAsync();

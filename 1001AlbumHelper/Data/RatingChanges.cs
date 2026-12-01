@@ -19,10 +19,44 @@ public static class RatingChanges
 {
     private static readonly Dictionary<string, string> _ratings = new();
 
-    /// <summary>Notes that an album now carries <paramref name="rating"/>.</summary>
-    public static void Record(string title, string artist, string rating)
+    /// <summary>Every save in the order it was made, by master-list row — see <see cref="Since"/>.</summary>
+    private static readonly List<Change> _log = new();
+
+    /// <summary>One save. A blank <paramref name="Rating"/> is a rating taken away.</summary>
+    public sealed record Change(int SheetRow, string Title, string Rating);
+
+    /// <summary>Notes that an album now carries <paramref name="rating"/> — blank if it lost the one it had.</summary>
+    public static void Record(int sheetRow, string title, string artist, string rating)
     {
-        lock (_ratings) _ratings[Key(title, artist)] = rating;
+        lock (_ratings)
+        {
+            _ratings[Key(title, artist)] = rating;
+            _log.Add(new Change(sheetRow, title, rating));
+        }
+    }
+
+    /// <summary>How many saves have been made this run: a place to pick up from with <see cref="Since"/>.</summary>
+    public static int Saves
+    {
+        get { lock (_ratings) return _log.Count; }
+    }
+
+    /// <summary>
+    /// The saves made after <paramref name="saves"/>, oldest first — how one rating session learns
+    /// what another wrote after it read the sheet.
+    /// </summary>
+    public static IReadOnlyList<Change> Since(int saves)
+    {
+        lock (_ratings) return _log.Skip(saves).ToList();
+    }
+
+    /// <summary>The last rating saved to each master-list row this run, whichever rater saved it.</summary>
+    public static IReadOnlyDictionary<int, string> BySheetRow()
+    {
+        var latest = new Dictionary<int, string>();
+        lock (_ratings)
+            foreach (var change in _log) latest[change.SheetRow] = change.Rating;
+        return latest;
     }
 
     /// <summary>What this album was rated during this run, or null if it wasn't rated here.</summary>
@@ -47,7 +81,11 @@ public static class RatingChanges
     /// <summary>Forgets everything recorded. For tests, which must not leak state into each other.</summary>
     public static void Reset()
     {
-        lock (_ratings) _ratings.Clear();
+        lock (_ratings)
+        {
+            _ratings.Clear();
+            _log.Clear();
+        }
     }
 
     private static string Key(string title, string artist) =>
