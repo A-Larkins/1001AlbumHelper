@@ -120,17 +120,18 @@
     <!-- Search -->
     <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
       <TextBox Grid.Column="0" x:Name="SearchBox" Classes="search"
-               Watermark="Search song, artist, album or number…" />
+               Watermark="Search song, artist, year or number…" />
       <TextBlock Grid.Column="1" x:Name="CountText" Text="" FontSize="12" Foreground="#9c8b7c"
                  VerticalAlignment="Center" Margin="12,0,2,0" />
     </Grid>
 
     <!-- Column headings -->
-    <Grid Grid.Row="3" ColumnDefinitions="54,36,*,220,170" Margin="12,0,16,6">
+    <Grid Grid.Row="3" ColumnDefinitions="54,36,*,220,56,170" Margin="12,0,16,6">
       <TextBlock Grid.Column="0" Text="#" FontSize="10.5" FontWeight="Bold" Foreground="#6f6053" />
       <TextBlock Grid.Column="2" Text="SONG" FontSize="10.5" FontWeight="Bold" Foreground="#6f6053" />
       <TextBlock Grid.Column="3" Text="ARTIST" FontSize="10.5" FontWeight="Bold" Foreground="#6f6053" />
-      <TextBlock Grid.Column="4" Text="RATE" FontSize="10.5" FontWeight="Bold" Foreground="#6f6053" />
+      <TextBlock Grid.Column="4" Text="YEAR" FontSize="10.5" FontWeight="Bold" Foreground="#6f6053" />
+      <TextBlock Grid.Column="5" Text="RATE" FontSize="10.5" FontWeight="Bold" Foreground="#6f6053" />
     </Grid>
 
     <Border Grid.Row="4" CornerRadius="12" Background="#120f0e" BorderBrush="#282019" BorderThickness="1">
@@ -138,19 +139,17 @@
         <ListBox x:Name="RowsList" Background="Transparent" BorderThickness="0" Padding="4">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="local:SongRow">
-              <Grid ColumnDefinitions="54,36,*,220,170" Margin="8,4">
+              <Grid ColumnDefinitions="54,36,*,220,56,170" Margin="8,4">
                 <TextBlock Grid.Column="0" Text="{Binding Number}" FontSize="12" VerticalAlignment="Center"
                            Foreground="#7f7164" FontFamily="Menlo,Consolas,monospace" />
                 <TextBlock Grid.Column="1" Text="{Binding Rating}" FontSize="13" VerticalAlignment="Center" />
-                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,12,0">
-                  <TextBlock Text="{Binding Title}" FontSize="13" Foreground="#f0e5da"
-                             TextTrimming="CharacterEllipsis" />
-                  <TextBlock Text="{Binding Album}" FontSize="10.5" Foreground="#6f6053"
-                             TextTrimming="CharacterEllipsis" />
-                </StackPanel>
+                <TextBlock Grid.Column="2" Text="{Binding Title}" FontSize="13" Foreground="#f0e5da"
+                           VerticalAlignment="Center" Margin="0,4,12,4" TextTrimming="CharacterEllipsis" />
                 <TextBlock Grid.Column="3" Text="{Binding Artist}" FontSize="12.5" VerticalAlignment="Center"
                            Foreground="#b9a894" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
-                <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <TextBlock Grid.Column="4" Text="{Binding Year}" FontSize="12" VerticalAlignment="Center"
+                           Foreground="#7f7164" FontFamily="Menlo,Consolas,monospace" />
+                <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                   <Button Classes="rate" Classes.on="{Binding IsStarred}" Content="⭐" Tag="⭐" Click="OnRate"
                           ToolTip.Tip="Really enjoyable / favorites" />
                   <Button Classes="rate" Classes.on="{Binding IsLiked}" Content="👍" Tag="👍" Click="OnRate"
@@ -174,7 +173,9 @@
     <Grid Grid.Row="5" ColumnDefinitions="*,Auto" Margin="0,12,0,0">
       <TextBlock Grid.Column="0" x:Name="StatusText" FontSize="11.5" Foreground="#7f7164"
                  TextWrapping="Wrap" VerticalAlignment="Center"
-                 Text="992 of the 1001 — the ones Apple Music has. Ratings are saved on this Mac as you go; they aren't on the Google Sheet." />
+                 Text="" />
+      <Button Grid.Column="1" x:Name="ReloadButton" Classes="ghost" Content="Try again" Click="OnReload"
+              Margin="10,0,0,0" IsVisible="False" />
       <StackPanel Grid.Column="1" x:Name="LastExportButtons" Orientation="Horizontal" Spacing="8"
                   Margin="10,0,0,0" IsVisible="False">
         <Button Classes="ghost" Content="Open again" Click="OnOpenExport" />

@@ -267,6 +267,13 @@ public sealed class GoogleSheetsWriter : ISheetsClient
     // Wrap a tab name in single quotes for A1 notation, escaping any embedded quotes.
     private static string QuoteTab(string tabName) => "'" + tabName.Replace("'", "''") + "'";
 
+    public async Task<bool> EnsureTabAsync(string tabName)
+    {
+        if ((await GetTabTitlesAsync()).Contains(tabName, StringComparer.Ordinal)) return false;
+        await EnsureTabExistsAsync(tabName);
+        return true;
+    }
+
     /// <summary>Ensures the tab exists and returns its numeric sheet id.</summary>
     private async Task<int> EnsureTabExistsAsync(string tabName)
     {

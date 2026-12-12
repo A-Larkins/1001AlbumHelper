@@ -30,7 +30,7 @@ framework).
 │   ├── Models/                 Album, AlbumSuggestion, CandidateAlbum, ViewRow
 │   ├── Data/                   NumberedList, ReplacementCandidates, MobileData,
 │   │                           PlaylistStore, ShortlistIntake, Operations, RatingSession,
-│   │                           AlbumProcessor, SongList (+ 1001-songs.tsv), FavoriteSongsAudit
+│   │                           AlbumProcessor, SongList (+ 1001-songs.tsv: the book's 1001), FavoriteSongsAudit
 │   ├── Integrations/           DiscogsApiClient, GoogleSheetsWriter, CandidateSheet,
 │   │                           CandidateRepository, AppleMusicCatalog, PlaylistTracks,
 │   │                           SyncDiagnostic,
@@ -50,7 +50,7 @@ framework).
 │                               FavoritesBackfillDiagnostic (the read-only `favtest` rehearsal;
                               `favaudit` is the read-only Favorite Songs audit)
 ├── 1001AlbumHelper.iOS/        → iPhone head (bundle id: com.larkins.albumhelper)
-└── 1001AlbumHelper.Tests/      → xUnit tests (357 as of this writing)
+└── 1001AlbumHelper.Tests/      → xUnit tests (360 as of this writing)
 ```
 
 **Key idea:** all the real code lives in the shared library. The two "head" projects are thin —
@@ -61,7 +61,7 @@ a **single view with four bottom tabs** (phones don't do windows).
 
 | Source | Used by | Notes |
 |---|---|---|
-| Google Sheets | Desktop | The master lists + the potentials sync (service account). |
+| Google Sheets | Desktop | The master lists, the potentials sync, and the "1001 Songs" tab (service account). |
 | Discogs API | Both | Album/year lookups. Token in `appsettings.json`. |
 | Embedded CSV/JSON snapshots | iPhone | Baked into the app so it works offline (`MobileData`). |
 | Apple Music (MediaPlayer) | iPhone | Add albums to playlists. See §5. |
@@ -124,6 +124,8 @@ a **single view with four bottom tabs** (phones don't do windows).
 | 2026-11-29 | **"Oasis (2)" reads "Oasis".** The 1001 was imported from Discogs before the import stripped its same-name numbering, so 31 artists on the master tab (and four on Must Hear) carry one. Both tabs' readers now pass the artist through `DiscogsApiClient.CleanArtist`, so screens, exports, lookups and matching all see the plain name; the master tab's own cells are untouched. |
 | 2026-12-01 | **A rating can be taken away.** A ⭐ given by mistake could only be swapped for another rating, so the album never came back to Next up. The rater (Mac, including Browse's ✎ window, and phone) now has a "Remove ⭐" button, `0` on the Mac, whenever the album has one of the four ratings: it blanks the cell (`RatingSession.ClearCurrentAsync`) and a lost ⭐ leaves Must Hear as before. `RatingChanges` also keeps the saves in order, so the Rate page catches up with what Browse's ✎ window did (`RatingSession.Refresh`, on showing the page) instead of holding the queue it read at launch. The same day, the 13 ⭐ past #761, given ahead of listening, were cleared from the sheet this way; Must Hear went from 243 to 230. |
 | 2026-12-11 | **1001 Songs, and favorites stop touching songs.** A **Songs** section (⌘8, under its own heading in the sidebar) holds the *1001 Songs You Must Hear Before You Die*: the list is the Apple Music playlist "1001 Songs You Must Hear" someone else built from the book, read once and baked in as `Data/1001-songs.tsv` (992 — what Apple Music stocks — in the book's order; the playlist's years are reissues', so there are none). Search, filter by rating or "not heard yet", "Next to hear", and the albums' four symbols on every row (press again to clear). **Export PDF** on the page writes *1001 Songs Larkins Thinks You Must Hear* (`SongsPdfExporter`) to the same Documents folder as the albums' export and opens it in a browser tab: every rated song, a section per rating with ⭐ first, under the book's own numbers; unheard songs are left out and the header says how far through you are. No Apple Music and no sheet: ratings are in `songs-1001-ratings.json` in the data folder, keyed by song + artist. Separately, the **favorites backfill copied every track of every favorited album into "Almost forgot to listen to these today"**, a song playlist Andrew keeps by hand as his favorites, and he had to delete them all. That half is gone: the backfill now hearts albums only (the album, not its songs — checked live: 6,600 tracks on hearted albums, none starred). New read-only **Favorite Songs audit** (Tools, or `favaudit`) groups Apple Music's starred songs by album and names the albums starred nearly whole, which look like bulk rather than picks. First run: 810 starred songs; "Almost forgot" (436) sits entirely inside them; 12 albums (101 songs) mostly starred, 36 more with 4+ songs, 518 songs picked 1–3 an album. The app never set a song's star, so those bulk ones came from elsewhere. |
+| 2026-12-12 | **The whole 1001 Songs, from the book.** The list had been the Apple Music playlist's 992; it is now all 1001 entries of the book (2010 edition, ed. Robert Dimery — the last one whose full contents could be found; the 2013/2016 updates swapped in a few newer songs, and no list of those changes turned up), taken from the book's text on the Internet Archive with its titles, credits and **original years**, which the page and PDF now show in place of Apple Music's album names. The scan had dropped one page ("Streets of Philadelphia", which the playlist had), and its OCR spellings were checked against the playlist wherever the song is there; where the playlist added its own furniture ("(2015 Remaster)", "Pts. 1 & 2", "F**k") the book's form was kept. Songs Apple Music doesn't stock — Jeff Buckley's "Hallelujah", "Paper Planes", "Push It", "Raining Blood" and a few more — are on the list anyway. Ratings are keyed by song + artist, so none were lost (there weren't any yet). |
+| 2026-12-12 | **The 1001 Songs live on the spreadsheet.** The page is now a view of a **"1001 Songs" tab** on the albums' spreadsheet (`SongSheet`; `GoogleSheets:SongsTab` overrides the name), laid out like the albums: `# | Rating | Song | Artist | Year`. The first open makes the tab and fills it from the built-in list; after that the tab *is* the list, so rows edited on the sheet by hand (a song from a later edition, say) show up in the app. A rating is one write to that song's Rating cell, made at once on screen and put back if the write fails; the export reads the tab fresh. A tab with a different header is refused and left alone, the way the album rater refuses a shifted column. The local `songs-1001-ratings.json` is gone. `ISheetsClient` gained `EnsureTabAsync`. |
 
 ---
 
@@ -196,7 +198,7 @@ manual bookkeeping.
   ⭐ picks plus the replacements — gets a heart in Apple Music if it hasn't got one. The album only:
   no songs, no playlist (it used to copy whole albums into "Almost forgot…" — removed 2026-12-11).
   **Mac only** (see §5b), read-only rehearsal first via `favtest`, and a two-press confirmation.
-- ✅ **1001 Songs** — the Songs section: the whole list with a rating per song, kept on this Mac,
+- ✅ **1001 Songs** — the Songs section: the whole list with a rating per song, saved to the sheet,
   and an Export PDF of the rated songs.
 - ✅ **Browse keeps your place and shows the year.** The mobile browse rows carry the album's year;
   the sort bar has a "#" column, which is the way back out of a sort; and scrolling away from where

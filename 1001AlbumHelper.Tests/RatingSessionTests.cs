@@ -87,6 +87,16 @@ internal sealed class FakeSheets : ISheetsClient
         return Task.CompletedTask;
     }
 
+    public Task<bool> EnsureTabAsync(string tabName)
+    {
+        if (_tabs.ContainsKey(tabName)) return Task.FromResult(false);
+        _tabs[tabName] = new List<List<string>>();
+        return Task.FromResult(true);
+    }
+
+    /// <summary>Whether the spreadsheet has a tab by that name.</summary>
+    public bool HasTab(string tabName) => _tabs.ContainsKey(tabName);
+
     private void Set(string tab, int row, int col, string value)
     {
         var rows = _tabs[tab];

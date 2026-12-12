@@ -11,16 +11,19 @@ namespace _1001AlbumHelper;
 
 /// <summary>
 /// The 1001 Songs: the whole list, searchable, with a rating on every row. No Apple Music — the
-/// playlist to listen from already exists — and no Google Sheet: ratings live in a file on this
-/// Mac (<see cref="SongRatings"/>). Deliberately no keyboard rating, unlike the Rate page: a page
-/// that rates on bare keys is one stray keystroke from a wrong rating.
+/// playlist to listen from already exists. The list and its ratings are the spreadsheet's "1001
+/// Songs" tab (<see cref="SongSheet"/>), so this page is a view of it: a rating is written straight
+/// to the sheet. Deliberately no keyboard rating, unlike the Rate page: a page that rates on bare
+/// keys is one stray keystroke from a wrong rating.
 /// </summary>
 public partial class SongsPage : UserControl, IPage
 {
     private const string Unheard = "unheard";
+    private const string DefaultStatus =
+        "The whole 1001, from the 2010 book. Some won't be on Apple Music. Ratings are saved to the “1001 Songs” tab of your spreadsheet.";
 
     private List<SongRow> _all = new();
-    private SongRatings? _ratings;
+    private SongSheet? _sheet;
     private string _filter = "";
     private bool _loaded;
 
@@ -30,50 +33,66 @@ public partial class SongsPage : UserControl, IPage
         SearchBox.TextChanged += (_, _) => ApplyFilter();
     }
 
-    public void OnShown()
+    public async void OnShown()
     {
         if (_loaded) return;
         _loaded = true;
+        await LoadAsync();
+    }
 
-        try
+    /// <summary>Reads the list and its ratings off the sheet (making the tab, the first time).</summary>
+    private async Task LoadAsync()
+    {
+        ShowMessage("Loading the 1001 Songs from Google Sheets…");
+        ReloadButton.IsVisible = false;
+        StatusText.Text = DefaultStatus;
+
+        var (sheet, problem) = await Task.Run(Operations.OpenSongSheetAsync);
+        if (sheet is null)
         {
-            _ratings = SongRatings.Open();
-            _all = SongList.Load().Select(s => new SongRow(s, _ratings.Get(s))).ToList();
-        }
-        catch (Exception ex)
-        {
-            ShowMessage($"Couldn't load the 1001 Songs.\n\n{ex.Message}");
+            ShowMessage($"Couldn't load the 1001 Songs.\n\n{problem}");
+            ReloadButton.IsVisible = true;
             return;
         }
+
+        _sheet = sheet;
+        _all = sheet.Entries.Select(e => new SongRow(e)).ToList();
+        if (sheet.Seeded) StatusText.Text = $"✓ Made the “{sheet.Tab}” tab on your spreadsheet — ratings save there.";
 
         UpdateProgress();
         ApplyFilter();
         ScrollToNextUnheard(); // open where you are, like Browse does for the 1001
     }
 
+    private async void OnReload(object? sender, RoutedEventArgs e) => await LoadAsync();
+
     // ---------- Rating ----------
 
     /// <summary>
-    /// Rates the row with the symbol pressed — or, if that's already its rating, takes it away.
-    /// The row stays on screen even when the filter no longer covers it (rating a song under "Not
-    /// heard yet" shouldn't make it vanish under the pointer); the next filter or search drops it.
+    /// Rates the row with the symbol pressed — or, if that's already its rating, takes it away —
+    /// and writes it to the sheet. The row changes at once and goes back if the write fails. It
+    /// stays on screen even when the filter no longer covers it (rating a song under "Not heard
+    /// yet" shouldn't make it vanish under the pointer); the next filter or search drops it.
     /// </summary>
-    private void OnRate(object? sender, RoutedEventArgs e)
+    private async void OnRate(object? sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: string symbol, DataContext: SongRow row } || _ratings is null) return;
+        if (sender is not Button { Tag: string symbol, DataContext: SongRow row } || _sheet is null) return;
 
-        string next = row.Rating == symbol ? "" : symbol;
+        string before = row.Rating;
+        string next = before == symbol ? "" : symbol;
+        row.Rating = next;
+        UpdateProgress();
+
         try
         {
-            _ratings.Set(row.Song, next);
+            await _sheet.SetRatingAsync(row.Entry, next);
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"⚠ Couldn't save that rating — {ex.Message}";
-            return;
+            if (row.Rating == next) row.Rating = before; // unless a later press has changed it again
+            UpdateProgress();
+            StatusText.Text = $"⚠ Couldn't save the rating for “{row.Title}” to the sheet — {ex.Message}";
         }
-        row.Rating = next;
-        UpdateProgress();
     }
 
     private void UpdateProgress()
@@ -109,7 +128,7 @@ public partial class SongsPage : UserControl, IPage
         string query = SearchBox.Text?.Trim() ?? "";
         if (query.Length > 0)
         {
-            // Every term must appear somewhere, so "dylan blowin" narrows rather than widens.
+            // Every term must appear somewhere, so "dylan 1965" narrows rather than widens.
             var terms = NumberedList.Normalize(query).Split(' ', StringSplitOptions.RemoveEmptyEntries);
             rows = rows.Where(r => terms.All(t => r.Haystack.Contains(t, StringComparison.Ordinal)));
         }
@@ -159,7 +178,7 @@ public partial class SongsPage : UserControl, IPage
         ExportButton.IsEnabled = false;
         StatusText.Text = "Exporting…";
         Operations.SongsExport result;
-        try { result = await Task.Run(() => Operations.ExportSongsPdf()); }
+        try { result = await Task.Run(() => Operations.ExportSongsPdfAsync()); }
         finally { ExportButton.IsEnabled = true; }
 
         if (result.Path is null) { StatusText.Text = result.Message; return; }

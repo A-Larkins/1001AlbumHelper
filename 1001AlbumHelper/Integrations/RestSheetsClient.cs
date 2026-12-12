@@ -109,6 +109,12 @@ public sealed class RestSheetsClient : ISheetsClient
         throw new InvalidOperationException($"Tab \"{tabName}\" doesn't exist in this spreadsheet.");
     }
 
+    public async Task<bool> EnsureTabAsync(string tabName)
+    {
+        try { await GetSheetIdAsync(tabName); return false; }
+        catch (InvalidOperationException) { await EnsureTabExistsAsync(tabName); return true; }
+    }
+
     /// <summary>Creates the tab if it doesn't already exist. Returns its sheet id either way.</summary>
     public async Task<int> EnsureTabExistsAsync(string tabName)
     {

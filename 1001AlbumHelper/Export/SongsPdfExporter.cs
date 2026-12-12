@@ -37,7 +37,7 @@ public static class SongsPdfExporter
     }
 
     /// <summary>Writes the PDF to <paramref name="path"/>.</summary>
-    /// <param name="totalSongs">How many songs the whole list holds, for the "n of 992 heard" line.</param>
+    /// <param name="totalSongs">How many songs the whole list holds, for the "n of 1001 heard" line.</param>
     public static void Write(string path, IReadOnlyList<Section> sections, int totalSongs)
     {
         QuestPDF.Settings.License = LicenseType.Community;
@@ -79,6 +79,7 @@ public static class SongsPdfExporter
                                 c.ConstantColumn(30);   // the book's number
                                 c.RelativeColumn(3);    // song
                                 c.RelativeColumn(2);    // artist
+                                c.ConstantColumn(34);   // year
                             });
 
                             static IContainer Cell(IContainer c) =>
@@ -89,6 +90,8 @@ public static class SongsPdfExporter
                                 table.Cell().Element(Cell).Text($"{song.Number}").FontColor(Muted).FontSize(8.5f);
                                 table.Cell().Element(Cell).Text(song.Title).SemiBold();
                                 table.Cell().Element(Cell).Text(song.Artist).FontColor("#4a423b");
+                                table.Cell().Element(Cell).AlignRight()
+                                    .Text(song.Year > 0 ? song.Year.ToString() : "").FontColor(Muted).FontSize(8.5f);
                             }
                         });
                     }
