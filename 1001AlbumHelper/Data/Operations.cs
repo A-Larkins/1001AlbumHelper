@@ -339,6 +339,7 @@ public static class Operations
             StarredTab: config["GoogleSheets:StarredTab"] ?? "Must Hear",
             ReplacementsTab: config["GoogleSheets:ReplacementsTab"] ?? "Replacements",
             AlbumsTab: config["GoogleSheets:AlbumsTab"] ?? "1001 albums",
+            SongsTab: config["GoogleSheets:SongsTab"] ?? SongSheet.DefaultTab,
             ServiceAccountKeyFile: config["GoogleSheets:ServiceAccountKeyFile"] ?? "service-account.json");
     }
 
@@ -779,37 +780,64 @@ public static class Operations
         }
     }
 
+    /// <summary>
+    /// Opens the "1001 Songs" tab of the spreadsheet (creating and filling it the first time — see
+    /// <see cref="SongSheet"/>). Returns the sheet, or why it couldn't be opened.
+    /// </summary>
+    public static async Task<(SongSheet? Sheet, string? Problem)> OpenSongSheetAsync()
+    {
+        var cfg = LoadSheetsConfig();
+        var (writer, problem) = CreateWriter(cfg);
+        if (writer is null) return (null, problem);
+        try
+        {
+            var sheet = await SongSheet.OpenAsync(writer, cfg.SongsTab, SongList.Load());
+            if (sheet.Seeded)
+                Console.WriteLine($"✓ Made the \"{cfg.SongsTab}\" tab on the spreadsheet and filled in all {sheet.Entries.Count} songs.");
+            return (sheet, null);
+        }
+        catch (InvalidOperationException ex) { return (null, ex.Message); }
+        catch (Exception ex) { return (null, $"Couldn't reach the Google Sheet — {ex.Message}"); }
+    }
+
     /// <summary>How a 1001 Songs export went: the file written (null on failure) and a line saying so.</summary>
     public sealed record SongsExport(string? Path, string Message);
 
     /// <summary>
-    /// Exports the 1001 Songs you've rated as a PDF, a section per rating (see
-    /// <see cref="SongsPdfExporter"/>). Everything comes from this Mac — the built-in list and the
-    /// ratings file — so it needs no network. The message is also printed, for the activity log.
+    /// Exports the 1001 Songs you've rated, read fresh from the spreadsheet, as a PDF (see
+    /// <see cref="SongsPdfExporter"/>). The message is also printed, for the activity log.
     /// </summary>
-    public static SongsExport ExportSongsPdf(string? destination = null, string? ratingsPath = null)
+    public static async Task<SongsExport> ExportSongsPdfAsync(string? destination = null)
     {
-        SongsExport Done(string? path, string message) { Console.WriteLine(message); return new(path, message); }
+        var (sheet, problem) = await OpenSongSheetAsync();
+        if (sheet is null) return Said(null, $"✗ {problem}");
+        return WriteSongsPdf(sheet.Entries, destination ?? Path.Combine(
+            OutputDir, $"{SongsPdfExporter.Title} - {DateTime.Now:yyyy-MM-dd}.pdf"));
+    }
 
+    /// <summary>The PDF half of <see cref="ExportSongsPdfAsync"/>, given the songs and their ratings.</summary>
+    public static SongsExport WriteSongsPdf(IReadOnlyList<SongSheet.Entry> entries, string path)
+    {
         try
         {
-            var songs = SongList.Load();
-            var ratings = SongRatings.Open(ratingsPath);
-            var sections = SongsPdfExporter.Sections(songs.Select(s => (s, ratings.Get(s))));
+            var sections = SongsPdfExporter.Sections(entries.Select(e => (e.Song, e.Rating)));
             if (sections.Count == 0)
-                return Done(null, "✗ No songs are rated yet — rate a few first, then export.");
+                return Said(null, "✗ No songs are rated yet — rate a few first, then export.");
 
-            string path = destination ?? Path.Combine(
-                OutputDir, $"{SongsPdfExporter.Title} - {DateTime.Now:yyyy-MM-dd}.pdf");
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-
-            SongsPdfExporter.Write(path, sections, songs.Count);
-            return Done(path, $"✓ Exported {sections.Sum(s => s.Songs.Count)} rated songs to {path}");
+            SongsPdfExporter.Write(path, sections, entries.Count);
+            return Said(path, $"✓ Exported {sections.Sum(s => s.Songs.Count)} rated songs to {path}");
         }
         catch (Exception ex)
         {
-            return Done(null, $"✗ Couldn't write the PDF: {ex.Message}");
+            return Said(null, $"✗ Couldn't write the PDF: {ex.Message}");
         }
+    }
+
+    private static SongsExport Said(string? path, string message)
+    {
+        Console.WriteLine(message);
+        return new SongsExport(path, message);
     }
 
     /// <summary>
@@ -1452,5 +1480,6 @@ public static class Operations
     }
 
     private sealed record GoogleSheetsConfig(
-        string SpreadsheetId, string StarredTab, string ReplacementsTab, string AlbumsTab, string ServiceAccountKeyFile);
+        string SpreadsheetId, string StarredTab, string ReplacementsTab, string AlbumsTab, string SongsTab,
+        string ServiceAccountKeyFile);
 }

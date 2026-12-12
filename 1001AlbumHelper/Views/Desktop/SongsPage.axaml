@@ -173,7 +173,9 @@
     <Grid Grid.Row="5" ColumnDefinitions="*,Auto" Margin="0,12,0,0">
       <TextBlock Grid.Column="0" x:Name="StatusText" FontSize="11.5" Foreground="#7f7164"
                  TextWrapping="Wrap" VerticalAlignment="Center"
-                 Text="The whole 1001, from the 2010 book. Some won't be on Apple Music. Ratings are saved on this Mac as you go; they aren't on the Google Sheet." />
+                 Text="" />
+      <Button Grid.Column="1" x:Name="ReloadButton" Classes="ghost" Content="Try again" Click="OnReload"
+              Margin="10,0,0,0" IsVisible="False" />
       <StackPanel Grid.Column="1" x:Name="LastExportButtons" Orientation="Horizontal" Spacing="8"
                   Margin="10,0,0,0" IsVisible="False">
         <Button Classes="ghost" Content="Open again" Click="OnOpenExport" />

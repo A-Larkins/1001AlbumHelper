@@ -29,4 +29,7 @@ public interface ISheetsClient
 
     /// <summary>Overwrites a single column from <paramref name="startRow"/> down. Other columns are untouched.</summary>
     Task WriteColumnAsync(string tabName, string column, int startRow, IReadOnlyList<string> values);
+
+    /// <summary>Adds an empty tab of that name if the spreadsheet hasn't got one. Returns whether it had to.</summary>
+    Task<bool> EnsureTabAsync(string tabName);
 }

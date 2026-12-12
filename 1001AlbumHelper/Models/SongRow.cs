@@ -10,12 +10,17 @@ public sealed class SongRow : INotifyPropertyChanged
 {
     private string _rating;
 
-    public SongRow(Song song, string rating)
+    public SongRow(SongSheet.Entry entry)
     {
-        Song = song;
-        _rating = rating;
+        Entry = entry;
+        Song = entry.Song;
+        _rating = entry.Rating;
+        var song = Song;
         Haystack = $"{song.Number} {NumberedList.Normalize(song.Title)} {NumberedList.Normalize(song.Artist)} {Year}";
     }
+
+    /// <summary>Where the song sits on the spreadsheet — what a rating is written through.</summary>
+    public SongSheet.Entry Entry { get; }
 
     public Song Song { get; }
     public string Number => Song.Number.ToString();
