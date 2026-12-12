@@ -10,64 +10,61 @@ namespace _1001AlbumHelper.Tests;
 /// </summary>
 public class FavoritesBackfillTests
 {
-    private static Operations.FavoritesBackfillItem Item(string title, bool favorite, bool playlist) =>
-        new(new PlaylistEntry(title, "Artist", "1970"), favorite, playlist);
+    private static Operations.FavoritesBackfillItem Item(string title, bool favorite) =>
+        new(new PlaylistEntry(title, "Artist", "1970"), favorite);
 
     private static Operations.FavoritesBackfillPlan Plan(params Operations.FavoritesBackfillItem[] items) =>
-        new(items, FavoritedInLibrary: 500, InPlaylist: 250);
+        new(items, FavoritedInLibrary: 500);
 
     [Fact]
-    public void Counts_the_two_halves_independently()
+    public void Counts_what_is_favorited_and_what_is_not()
     {
-        // The middle album is the case the whole design turns on: already favorited, but missing
-        // from the playlist that's meant to duplicate the favorites.
         var plan = Plan(
-            Item("Both missing", favorite: true, playlist: true),
-            Item("Favorited already", favorite: false, playlist: true),
-            Item("In the playlist already", favorite: true, playlist: false),
-            Item("Nothing to do", favorite: false, playlist: false));
+            Item("Needs a heart", favorite: true),
+            Item("Favorited already", favorite: false),
+            Item("Also needs one", favorite: true));
 
-        Assert.Equal(4, plan.Considered);
-        Assert.Equal(2, plan.AlreadyFavorited);
-        Assert.Equal(2, plan.ToFavorite);
-        Assert.Equal(2, plan.ToAddToPlaylist);
+        Assert.Equal(3, plan.Considered);
+        Assert.Equal(1, plan.AlreadyFavorited);
+        Assert.Equal(2, plan.Work.Count);
     }
 
     /// <summary>
-    /// The work list is what the backfill walks, and what the card counts down. An album that needs
-    /// neither half must not be in it — otherwise a run over a list Apple Music already agrees with
-    /// would still cost one library search per album.
+    /// The work list is what the backfill walks, and what the card counts down. An album that's
+    /// already favorited must not be in it — otherwise a run over a list Apple Music already
+    /// agrees with would still cost one library search per album.
     /// </summary>
     [Fact]
-    public void Work_skips_the_albums_with_nothing_to_do()
+    public void Work_skips_the_albums_already_favorited()
     {
         var plan = Plan(
-            Item("Needs a heart", favorite: true, playlist: false),
-            Item("Nothing to do", favorite: false, playlist: false),
-            Item("Needs the playlist", favorite: false, playlist: true));
+            Item("Needs a heart", favorite: true),
+            Item("Nothing to do", favorite: false),
+            Item("Needs one too", favorite: true));
 
-        Assert.Equal(new[] { "Needs a heart", "Needs the playlist" },
-                     plan.Work.Select(i => i.Album.Title));
+        Assert.Equal(new[] { "Needs a heart", "Needs one too" }, plan.Work.Select(i => i.Album.Title));
     }
 
     [Fact]
     public void An_agreeing_list_leaves_no_work_at_all()
     {
-        var plan = Plan(Item("A", favorite: false, playlist: false),
-                        Item("B", favorite: false, playlist: false));
+        var plan = Plan(Item("A", favorite: false), Item("B", favorite: false));
 
         Assert.Empty(plan.Work);
         Assert.Equal(2, plan.AlreadyFavorited);
     }
 
-    [Theory]
-    [InlineData(true, true, "favorite + playlist")]
-    [InlineData(true, false, "favorite")]
-    [InlineData(false, true, "playlist")]
-    [InlineData(false, false, "nothing to do")]
-    public void Says_what_it_would_do_to_each_album(bool favorite, bool playlist, string expected)
+    /// <summary>
+    /// The plan has no playlist half any more (it filled “Almost forgot to listen to these today”
+    /// with whole albums, 2026-12-11). Pinned through the summary, which is what the card and log show.
+    /// </summary>
+    [Fact]
+    public void The_plan_never_mentions_a_playlist()
     {
-        Assert.Equal(expected, Item("X", favorite, playlist).Intent);
+        var summary = Plan(Item("A", favorite: true)).Summary;
+
+        Assert.DoesNotContain("playlist", summary, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(AppleMusic.FavoritesPlaylistName, summary);
     }
 
     /// <summary>A failure carries the reason and nothing else — no half-plan for a caller to act on.</summary>

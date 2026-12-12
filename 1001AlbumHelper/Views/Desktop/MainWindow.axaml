@@ -212,7 +212,7 @@
 
         <!-- Tools sits apart from the sections you work in: it's for now and then. -->
         <Button DockPanel.Dock="Bottom" x:Name="NavTools" Classes="nav" Click="OnNav" Tag="Tools" Margin="0,0,0,10"
-                ToolTip.Tip="Favorites backfill, connection check, and the activity log.  ⌘7">
+                ToolTip.Tip="Album favorites, the Favorite Songs audit, connection check, and the activity log.  ⌘7">
           <Grid ColumnDefinitions="28,*,Auto"><TextBlock Text="🛠" /><TextBlock Grid.Column="1" Text="Tools" /><TextBlock Grid.Column="2" Classes="hint" Text="⌘7" VerticalAlignment="Center" /></Grid>
         </Button>
 
@@ -248,6 +248,13 @@
           <Button x:Name="NavInsights" Classes="nav" Click="OnNav" Tag="Insights"
                   ToolTip.Tip="Taste patterns across your ratings — by decade and genre.  ⌘6">
             <Grid ColumnDefinitions="28,*,Auto"><TextBlock Text="📊" /><TextBlock Grid.Column="1" Text="Insights" /><TextBlock Grid.Column="2" Classes="hint" Text="⌘6" VerticalAlignment="Center" /></Grid>
+          </Button>
+
+          <!-- A second list, kept apart from the albums': its own ratings, on this Mac only. -->
+          <TextBlock Classes="sectionLabel" Text="1001 SONGS" Margin="12,16,0,4" />
+          <Button x:Name="NavSongs" Classes="nav" Click="OnNav" Tag="Songs"
+                  ToolTip.Tip="The 1001 Songs — browse the list and rate what you've heard.  ⌘8">
+            <Grid ColumnDefinitions="28,*,Auto"><TextBlock Text="🎶" /><TextBlock Grid.Column="1" Text="Songs" /><TextBlock Grid.Column="2" Classes="hint" Text="⌘8" VerticalAlignment="Center" /></Grid>
           </Button>
         </StackPanel>
       </DockPanel>
@@ -353,9 +360,9 @@
               <TextBlock Text="♥" />
             </Border>
             <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
-              <TextBlock x:Name="FavoritesTitleText" Classes="title" Text="Backfill favorites" />
+              <TextBlock x:Name="FavoritesTitleText" Classes="title" Text="Favorite the finished list's albums" />
               <TextBlock x:Name="FavoritesDescText" Classes="desc"
-                         Text="Put a heart on every album of the finished list that Apple Music hasn't already got one on, and mirror the same albums into “Almost forgot to listen to these today”. Press once to see what it would do — nothing is written until you press again." />
+                         Text="Heart every album of the finished list that Apple Music hasn't got a heart on — the album only: no songs are starred and nothing goes into a playlist. Press once to see what it would do — nothing is written until you press again." />
             </StackPanel>
             <Border Grid.Column="2" x:Name="FavoritesBadge" IsVisible="False" VerticalAlignment="Center"
                     Background="#3a2b12" BorderBrush="#b3852f" BorderThickness="1" CornerRadius="6"
@@ -363,6 +370,17 @@
               <TextBlock x:Name="FavoritesBadgeText" Text="" FontSize="10" FontWeight="Bold"
                          Foreground="#f5c985" />
             </Border>
+          </Grid>
+        </Button>
+
+        <!-- Read-only: one press, prints to the log below. -->
+        <Button x:Name="AuditButton" Classes="card" Tag="favorites-audit" Click="OnRun">
+          <Grid ColumnDefinitions="Auto,*">
+            <Border Grid.Column="0" Classes="badge"><TextBlock Text="🔎" /></Border>
+            <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
+              <TextBlock Classes="title" Text="Audit Favorite Songs" />
+              <TextBlock Classes="desc" Text="Groups Apple Music's starred songs by album, names the albums that look starred in bulk rather than picked, and compares them with “Almost forgot to listen to these today”. Read-only — changes nothing." />
+            </StackPanel>
           </Grid>
         </Button>
     </StackPanel>

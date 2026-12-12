@@ -70,8 +70,17 @@ internal static class Program
             return;
         }
 
+        // Read-only: Apple Music's Favorite Songs grouped by album — which look picked, which look
+        // bulk-starred — against "Almost forgot to listen to these today". Writes nothing.
+        if (args.Contains("favaudit"))
+        {
+            if (OperatingSystem.IsMacOS()) AppleMusic.Writer ??= new MusicAppPlaylistWriter();
+            Operations.AuditFavoriteSongsAsync().GetAwaiter().GetResult();
+            return;
+        }
+
         // Headless favorites backfill: hearts every album on the finished list that Apple Music
-        // hasn't already got one on, and mirrors them into the favorites playlist. Mac only.
+        // hasn't already got one on — the album only, never its songs or a playlist. Mac only.
         if (args.Contains("backfill-favorites"))
         {
             if (OperatingSystem.IsMacOS()) AppleMusic.Writer ??= new MusicAppPlaylistWriter();

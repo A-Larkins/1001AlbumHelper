@@ -15,9 +15,9 @@ namespace _1001AlbumHelper;
 
 /// <summary>
 /// The app's one window: a sidebar of sections — Rate, Browse, Shortlist, Playlists, Export,
-/// Insights, and Tools apart at the bottom — each shown in place rather than in a window of its own.
+/// Insights, the 1001 Songs, and Tools apart at the bottom — each shown in place rather than in a window of its own.
 /// Rate is the home page. Export is the finished list and what the app is ultimately for; Tools holds
-/// what's done now and then (the favorites backfill, the connection check) and the activity log.
+/// what's done now and then (the favorites backfill and audit, the connection check) and the activity log.
 /// </summary>
 public partial class MainWindow : Window
 {
@@ -25,7 +25,7 @@ public partial class MainWindow : Window
     private static readonly IBrush RunningDot = new SolidColorBrush(Color.Parse("#e6a54b"));
     private const string LogPlaceholder = "Ready. Output from anything the app does streams here live.";
 
-    private enum Section { Rate, Browse, Shortlist, Playlists, Export, Insights, Tools }
+    private enum Section { Rate, Browse, Shortlist, Playlists, Export, Insights, Songs, Tools }
 
     /// <summary>Pages built so far — each is made on first visit, then kept so it holds its place.</summary>
     private readonly Dictionary<Section, Control> _pages = new();
@@ -56,12 +56,12 @@ public partial class MainWindow : Window
         {
             FitToScreen();
             // Dev aid, like the mobile preview's ALBUMHELPER_PREVIEW_TAB: open straight onto one
-            // section (Rate, Browse, Shortlist, Playlists, Export, Insights, Tools) to look at it without clicking.
+            // section (Rate, Browse, Shortlist, Playlists, Export, Insights, Songs, Tools) to look at it without clicking.
             Navigate(Enum.TryParse<Section>(Environment.GetEnvironmentVariable("ALBUMHELPER_START_SECTION"),
                                             ignoreCase: true, out var start) ? start : Section.Rate);
             await RefreshSyncStatusAsync();
         };
-        // Tunnel, so ⌘1–⌘5 are taken here before a page sees the key — the Rate page rates on bare
+        // Tunnel, so ⌘1–⌘8 are taken here before a page sees the key — the Rate page rates on bare
         // digits, and a shortcut must never reach it as one.
         AddHandler(KeyDownEvent, OnWindowKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
 
@@ -112,7 +112,7 @@ public partial class MainWindow : Window
             Navigate(section);
     }
 
-    /// <summary>⌘1–⌘7 jump between sections, in sidebar order.</summary>
+    /// <summary>⌘1–⌘8 jump between sections: the albums' six, then Tools (⌘7), then the 1001 Songs (⌘8).</summary>
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
         if (!e.KeyModifiers.HasFlag(KeyModifiers.Meta) && !e.KeyModifiers.HasFlag(KeyModifiers.Control)) return;
@@ -125,6 +125,7 @@ public partial class MainWindow : Window
             Key.D5 => Section.Export,
             Key.D6 when NavInsights.IsVisible => Section.Insights,
             Key.D7 => Section.Tools,
+            Key.D8 => Section.Songs,
             _ => null,
         };
         if (target is { } t) { e.Handled = true; Navigate(t); }
@@ -140,6 +141,7 @@ public partial class MainWindow : Window
                 Section.Browse => new BrowsePage(),
                 Section.Shortlist => new ShortlistPage(),
                 Section.Insights => InsightsPageHost.Factory!(),
+                Section.Songs => new SongsPage(),
                 _ => new PlaylistsPage(),
             };
             _pages[section] = page;
@@ -155,6 +157,7 @@ public partial class MainWindow : Window
         NavExport.Classes.Set("on", section == Section.Export);
         NavInsights.Classes.Set("on", section == Section.Insights);
         NavTools.Classes.Set("on", section == Section.Tools);
+        NavSongs.Classes.Set("on", section == Section.Songs);
 
         // Ratings made on the Rate page show up in Browse without re-reading the sheet. Every rater's,
         // not just that page's: its older save mustn't undo one made since in Browse's own ✎ window.
@@ -212,11 +215,10 @@ public partial class MainWindow : Window
         var plan = await Operations.PlanFavoritesBackfillAsync();
         if (plan.Error is not null) { Console.WriteLine($"✗ {plan.Error}"); return plan; }
 
-        Console.WriteLine($"Apple Music holds {plan.FavoritedInLibrary} favorited albums and "
-                          + $"{plan.InPlaylist} in “{AppleMusic.FavoritesPlaylistName}”.");
+        Console.WriteLine($"Apple Music holds {plan.FavoritedInLibrary} favorited albums.");
         Console.WriteLine(plan.Summary);
         Console.WriteLine();
-        foreach (var item in plan.Work) Console.WriteLine($"   {item.Intent,-20} {item.Album.Display}");
+        foreach (var item in plan.Work) Console.WriteLine($"   ♥ {item.Album.Display}");
         Console.WriteLine($"\n{plan.Work.Count} album{(plan.Work.Count == 1 ? "" : "s")} to touch. "
                           + "Nothing has been written.");
         return plan;
@@ -224,9 +226,8 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// Turns the favorites card into the "yes, do it" button once a preview has said what "it" is,
-    /// and back again afterwards. The card is the confirmation: the backfill writes hundreds of
-    /// changes into the real Apple Music library, and unlike everything else on this screen those
-    /// can't be taken back from here — Apple's API has no remove (PROJECT.md §5).
+    /// and back again afterwards. The card is the confirmation: the backfill writes into the real
+    /// Apple Music library, and the app has no way to take a heart back off.
     /// </summary>
     private void ArmFavorites(Operations.FavoritesBackfillPlan? plan)
     {
@@ -238,23 +239,23 @@ public partial class MainWindow : Window
         if (armed)
         {
             FavoritesBadgeText.Text = "READY";
-            FavoritesTitleText.Text = $"Backfill {plan!.Work.Count} albums now";
+            FavoritesTitleText.Text = $"Favorite {plan!.Work.Count} albums now";
             FavoritesDescText.Text =
-                $"{plan.ToFavorite} to favorite, {plan.ToAddToPlaylist} to add to "
-                + $"“{AppleMusic.FavoritesPlaylistName}” — the log below lists them. Press to write it "
-                + "to Apple Music. Expect a second or two per album, and note that the app can't undo "
-                + "a playlist add afterwards.";
+                "The log below lists them. Press to heart them in Apple Music — the albums only, "
+                + "no songs and no playlists. Expect a second or two per album.";
             return;
         }
 
-        FavoritesTitleText.Text = "Backfill favorites";
+        FavoritesTitleText.Text = "Favorite the finished list's albums";
         FavoritesDescText.Text = plan is { Error: null }
-            ? "Apple Music already agrees with the lists — every album on them is favorited and in "
-              + "“Almost forgot to listen to these today”. Press to check again."
-            : "Put a heart on every album of the finished list that Apple Music hasn't already got "
-              + "one on, and mirror the same albums into “Almost forgot to listen to these today”. "
-              + "Press once to see what it would do — nothing is written until you press again.";
+            ? "Apple Music already agrees with the lists — every album on them is favorited. Press to check again."
+            : FavoritesCardText;
     }
+
+    private const string FavoritesCardText =
+        "Heart every album of the finished list that Apple Music hasn't got a heart on — the album "
+        + "only: no songs are starred and nothing goes into a playlist. Press once to see what it "
+        + "would do — nothing is written until you press again.";
 
     // ---------- Running an operation ----------
     private async void OnRun(object? sender, RoutedEventArgs e)
@@ -287,6 +288,7 @@ public partial class MainWindow : Window
                     case "sync-check": await Operations.ListSheetTabsAsync(); break;
                     case "favorites-check": plan = await PreviewFavoritesAsync(); break;
                     case "favorites-backfill": await Operations.BackfillAppleMusicFavoritesAsync(); break;
+                    case "favorites-audit": await Operations.AuditFavoriteSongsAsync(); break;
                     case "backfill-genres": await Operations.BackfillGenresAsync(); break;
                 }
                 ok = true;
@@ -337,6 +339,8 @@ public partial class MainWindow : Window
         StatusDot.Fill = on ? RunningDot : IdleDot;
         CheckButton.IsEnabled = !on;
         GenresButton.IsEnabled = !on;
+        FavoritesButton.IsEnabled = !on;
+        AuditButton.IsEnabled = !on;
         SyncButton.IsEnabled = !on;
         ExportButton.IsEnabled = !on;
     }

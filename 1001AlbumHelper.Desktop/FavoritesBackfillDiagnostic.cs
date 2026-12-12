@@ -6,7 +6,7 @@ namespace _1001AlbumHelper;
 
 /// <summary>
 /// A dry run of the Apple Music favorites backfill. Like <see cref="ShortlistIntakeDiagnostic"/>
-/// it writes <em>nothing at all</em> — no favorite is set, no playlist is touched — so it can be
+/// it writes <em>nothing at all</em> — no favorite is set — so it can be
 /// run first to see exactly what the real backfill would do, and to how many albums.
 ///
 /// <para>
@@ -40,12 +40,10 @@ public static class FavoritesBackfillDiagnostic
             return;
         }
 
-        Console.WriteLine($"   Apple Music: {plan.FavoritedInLibrary} favorited albums, "
-                          + $"{plan.InPlaylist} in “{AppleMusic.FavoritesPlaylistName}”.");
+        Console.WriteLine($"   Apple Music: {plan.FavoritedInLibrary} favorited albums.");
         Console.WriteLine($"   {plan.Summary}");
 
-        Report("would be favorited", plan.Items.Where(i => i.NeedsFavorite));
-        Report($"would be added to “{AppleMusic.FavoritesPlaylistName}”", plan.Items.Where(i => i.NeedsPlaylist));
+        Report("would be favorited", plan.Work);
 
         Console.WriteLine($"▶ {plan.Work.Count} album{(plan.Work.Count == 1 ? "" : "s")} to touch — "
                           + "each is one Music app library search, so budget a second or two apiece.");
@@ -63,11 +61,7 @@ public static class FavoritesBackfillDiagnostic
         try
         {
             var favorited = await AppleMusic.Writer!.ReadFavoritedAlbumsAsync();
-            var inPlaylist = await AppleMusic.Writer!.ReadAlbumsAsync(AppleMusic.FavoritesPlaylistName);
             Console.WriteLine($"   ✓ {favorited.Count} favorited albums in the library.");
-            Console.WriteLine($"   {(inPlaylist.Count > 0 ? "✓" : "⚠")} {inPlaylist.Count} albums in "
-                              + $"“{AppleMusic.FavoritesPlaylistName}”"
-                              + (inPlaylist.Count == 0 ? " — check the playlist exists under that name." : "."));
         }
         catch (Exception ex) { Console.WriteLine($"   ✗ {ex.Message}"); }
     }

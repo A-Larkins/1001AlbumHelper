@@ -1,0 +1,175 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="_1001AlbumHelper.SongsPage"
+        xmlns:local="clr-namespace:_1001AlbumHelper">
+
+  <UserControl.Styles>
+    <Style Selector="Button.seg">
+      <Setter Property="Background" Value="#1d1714" />
+      <Setter Property="BorderBrush" Value="#362b23" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="13,7" />
+      <Setter Property="Foreground" Value="#9c8b7c" />
+      <Setter Property="FontSize" Value="12.5" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.seg:pointerover /template/ ContentPresenter">
+      <Setter Property="BorderBrush" Value="#4a3a2c" />
+    </Style>
+    <Style Selector="Button.seg.on">
+      <Setter Property="Background" Value="#3a2b12" />
+      <Setter Property="BorderBrush" Value="#b3852f" />
+      <Setter Property="Foreground" Value="#f5c985" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <Style Selector="Button.ghost">
+      <Setter Property="Background" Value="#221b16" />
+      <Setter Property="BorderBrush" Value="#3a2e25" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="12,7" />
+      <Setter Property="Foreground" Value="#cbbdb0" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.ghost:pointerover /template/ ContentPresenter">
+      <Setter Property="BorderBrush" Value="#54453a" />
+    </Style>
+
+    <!-- The four rating buttons on each row: dim until pointed at, lit when they're the rating. -->
+    <Style Selector="Button.rate">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Padding" Value="6,3" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Opacity" Value="0.35" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.rate:pointerover">
+      <Setter Property="Opacity" Value="0.9" />
+    </Style>
+    <Style Selector="Button.rate:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#241c16" />
+    </Style>
+    <Style Selector="Button.rate.on">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="Button.rate.on /template/ ContentPresenter">
+      <Setter Property="Background" Value="#3a2b12" />
+      <Setter Property="BorderBrush" Value="#b3852f" />
+    </Style>
+
+    <Style Selector="TextBox.search">
+      <Setter Property="Background" Value="#141010" />
+      <Setter Property="BorderBrush" Value="#3a2e25" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="Padding" Value="11,8" />
+      <Setter Property="Foreground" Value="#f3e9df" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="TextBox.search:focus /template/ Border#PART_BorderElement">
+      <Setter Property="BorderBrush" Value="#b3852f" />
+    </Style>
+
+    <Style Selector="ListBoxItem">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid Margin="20,18,20,16" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto">
+
+    <!-- Title and progress -->
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,14">
+      <StackPanel Grid.Column="0" Spacing="2">
+        <TextBlock Text="1001 Songs" FontSize="21" FontWeight="Bold" Foreground="#f3e9df" />
+        <TextBlock Text="The book's songs, oldest first. Rate one by pressing its symbol; press it again to take the rating away."
+                   FontSize="12.5" Foreground="#a99884" TextWrapping="Wrap" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="16,0,0,0">
+        <TextBlock x:Name="ProgressText" Text="" FontSize="20" FontWeight="Bold" Foreground="#f7cf90"
+                   HorizontalAlignment="Right" />
+        <TextBlock x:Name="BreakdownText" Text="" FontSize="11.5" Foreground="#a99884"
+                   HorizontalAlignment="Right" />
+      </StackPanel>
+    </Grid>
+
+    <!-- Which songs -->
+    <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
+        <Button x:Name="AllButton" Classes="seg on" Content="All" Tag="" Click="OnPickFilter" />
+        <Button x:Name="UnheardButton" Classes="seg" Content="Not heard yet" Tag="unheard" Click="OnPickFilter" />
+        <Button x:Name="StarredButton" Classes="seg" Content="⭐" Tag="⭐" Click="OnPickFilter" ToolTip.Tip="Really enjoyable / favorites" />
+        <Button x:Name="LikedButton" Classes="seg" Content="👍" Tag="👍" Click="OnPickFilter" ToolTip.Tip="Mostly enjoyable" />
+        <Button x:Name="DislikedButton" Classes="seg" Content="👎" Tag="👎" Click="OnPickFilter" ToolTip.Tip="Mostly sucks" />
+        <Button x:Name="TrashButton" Classes="seg" Content="❌" Tag="❌" Click="OnPickFilter" ToolTip.Tip="Trash" />
+      </StackPanel>
+      <Button Grid.Column="1" Classes="ghost" Content="↓  Next to hear" Click="OnNextUnheard"
+              VerticalAlignment="Center"
+              ToolTip.Tip="Scroll to the first song in this view you haven't rated yet." />
+    </Grid>
+
+    <!-- Search -->
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+      <TextBox Grid.Column="0" x:Name="SearchBox" Classes="search"
+               Watermark="Search song, artist, album or number…" />
+      <TextBlock Grid.Column="1" x:Name="CountText" Text="" FontSize="12" Foreground="#9c8b7c"
+                 VerticalAlignment="Center" Margin="12,0,2,0" />
+    </Grid>
+
+    <!-- Column headings -->
+    <Grid Grid.Row="3" ColumnDefinitions="54,36,*,220,170" Margin="12,0,16,6">
+      <TextBlock Grid.Column="0" Text="#" FontSize="10.5" FontWeight="Bold" Foreground="#6f6053" />
+      <TextBlock Grid.Column="2" Text="SONG" FontSize="10.5" FontWeight="Bold" Foreground="#6f6053" />
+      <TextBlock Grid.Column="3" Text="ARTIST" FontSize="10.5" FontWeight="Bold" Foreground="#6f6053" />
+      <TextBlock Grid.Column="4" Text="RATE" FontSize="10.5" FontWeight="Bold" Foreground="#6f6053" />
+    </Grid>
+
+    <Border Grid.Row="4" CornerRadius="12" Background="#120f0e" BorderBrush="#282019" BorderThickness="1">
+      <Panel>
+        <ListBox x:Name="RowsList" Background="Transparent" BorderThickness="0" Padding="4">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="local:SongRow">
+              <Grid ColumnDefinitions="54,36,*,220,170" Margin="8,4">
+                <TextBlock Grid.Column="0" Text="{Binding Number}" FontSize="12" VerticalAlignment="Center"
+                           Foreground="#7f7164" FontFamily="Menlo,Consolas,monospace" />
+                <TextBlock Grid.Column="1" Text="{Binding Rating}" FontSize="13" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,12,0">
+                  <TextBlock Text="{Binding Title}" FontSize="13" Foreground="#f0e5da"
+                             TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding Album}" FontSize="10.5" Foreground="#6f6053"
+                             TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <TextBlock Grid.Column="3" Text="{Binding Artist}" FontSize="12.5" VerticalAlignment="Center"
+                           Foreground="#b9a894" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                  <Button Classes="rate" Classes.on="{Binding IsStarred}" Content="⭐" Tag="⭐" Click="OnRate"
+                          ToolTip.Tip="Really enjoyable / favorites" />
+                  <Button Classes="rate" Classes.on="{Binding IsLiked}" Content="👍" Tag="👍" Click="OnRate"
+                          ToolTip.Tip="Mostly enjoyable" />
+                  <Button Classes="rate" Classes.on="{Binding IsDisliked}" Content="👎" Tag="👎" Click="OnRate"
+                          ToolTip.Tip="Mostly sucks" />
+                  <Button Classes="rate" Classes.on="{Binding IsTrash}" Content="❌" Tag="❌" Click="OnRate"
+                          ToolTip.Tip="Trash" />
+                </StackPanel>
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+
+        <TextBlock x:Name="MessageText" Text="Loading…" FontSize="14" Foreground="#a99884"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"
+                   TextAlignment="Center" />
+      </Panel>
+    </Border>
+
+    <TextBlock Grid.Row="5" x:Name="StatusText" Margin="0,12,0,0" FontSize="11.5" Foreground="#7f7164"
+               TextWrapping="Wrap"
+               Text="992 of the 1001 — the ones Apple Music has. Ratings are saved on this Mac as you go; they aren't on the Google Sheet." />
+  </Grid>
+</UserControl>

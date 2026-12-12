@@ -47,6 +47,10 @@
     <EmbeddedResource Include="input\1001 Albums You Must Hear Before You Die - 1001 albums.csv" Condition="Exists('input\1001 Albums You Must Hear Before You Die - 1001 albums.csv')">
       <LogicalName>albums-1001.csv</LogicalName>
     </EmbeddedResource>
+    <!-- The 1001 Songs list (SongList) — tracked in git, so not conditional. -->
+    <EmbeddedResource Include="Data\1001-songs.tsv">
+      <LogicalName>songs-1001.tsv</LogicalName>
+    </EmbeddedResource>
     <EmbeddedResource Include="replacement-candidates.json" Condition="Exists('replacement-candidates.json')">
       <LogicalName>candidates.json</LogicalName>
     </EmbeddedResource>

@@ -60,6 +60,21 @@ public interface IApplePlaylistWriter
     /// </summary>
     Task<PlaylistOpResult> FavoriteAlbumAsync(PlaylistEntry album) =>
         throw new NotSupportedException("Apple Music favorites can't be set on this platform.");
+
+    /// <summary>
+    /// Every starred song in the library — what Apple Music's Favorite Songs playlist shows. Not
+    /// the same as a favorited album: hearting an album stars none of its songs. Throws where
+    /// <see cref="CanFavorite"/> is false.
+    /// </summary>
+    Task<IReadOnlyList<FavoriteSong>> ReadFavoriteSongsAsync() =>
+        throw new NotSupportedException("Apple Music favorites can't be read on this platform.");
+
+    /// <summary>
+    /// The persistent ids of every track in the playlist named <paramref name="playlistName"/>,
+    /// or none if there's no such playlist. Throws where <see cref="CanFavorite"/> is false.
+    /// </summary>
+    Task<IReadOnlyList<string>> ReadPlaylistTrackIdsAsync(string playlistName) =>
+        throw new NotSupportedException("Apple Music playlists can't be read track by track on this platform.");
 }
 
 /// <summary>
@@ -79,9 +94,10 @@ public static class AppleMusic
     public static bool CanFavorite => Writer is { CanFavorite: true };
 
     /// <summary>
-    /// The Apple Music playlist that shadows the favorites — a deliberate duplicate of them, kept
-    /// because a playlist is somewhere you can actually sit down and play, and because the name is
-    /// funny. The backfill fills both together.
+    /// The song playlist Andrew keeps by hand as his favorites — the same idea as Apple Music's
+    /// own Favorite Songs, which the Favorite Songs audit compares it with. Nothing writes to it:
+    /// until 2026-12-11 the favorites backfill copied whole albums into it, which is exactly what a
+    /// list of favorite songs shouldn't hold.
     /// </summary>
     public const string FavoritesPlaylistName = "Almost forgot to listen to these today";
 }
