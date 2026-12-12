@@ -85,7 +85,7 @@ public sealed class MusicAppPlaylistWriter : IApplePlaylistWriter
     private sealed record LibraryCopy(
         TrackSelection Selection, string Term, string ReleaseName, string? Problem = null, string? OpenUrl = null);
 
-    /// <summary>The last album resolved, so the favorites backfill's favorite-then-add pair resolves once.</summary>
+    /// <summary>The last album resolved, so two operations on one album in a row resolve it once.</summary>
     private (string Key, DateTime At, LibraryCopy Copy)? _lastCopy;
 
     /// <summary>How long to wait for an added album's tracks to appear in the library.</summary>
@@ -374,6 +374,31 @@ public sealed class MusicAppPlaylistWriter : IApplePlaylistWriter
         }
     }
 
+    /// <summary>
+    /// Every starred song in the library, by six bulk gets over <c>whose favorited is true</c>
+    /// (one AppleEvent a column, as <see cref="ReadFavoritedAlbumsAsync"/> does). Read-only.
+    /// </summary>
+    public async Task<IReadOnlyList<FavoriteSong>> ReadFavoriteSongsAsync()
+    {
+        var output = await RunScriptAsync(ReadFavoriteSongsScript).ConfigureAwait(false);
+        return Rows(output)
+            .Select(f => new FavoriteSong(
+                Title: Field(f, 0),
+                Album: Field(f, 1),
+                Artist: Field(f, 2).Length > 0 ? Field(f, 2) : Field(f, 3),
+                PersistentId: Field(f, 4),
+                AlbumTrackCount: int.TryParse(Field(f, 5), out int n) ? n : 0))
+            .Where(s => s.PersistentId.Length > 0)
+            .ToList();
+    }
+
+    public async Task<IReadOnlyList<string>> ReadPlaylistTrackIdsAsync(string playlistName)
+    {
+        var output = await RunScriptAsync(ReadPlaylistTrackIdsScript, playlistName).ConfigureAwait(false);
+        if (output.Trim() == NoPlaylist) return Array.Empty<string>();
+        return output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    }
+
     // ---------- Reading back ----------
 
     public async Task<IReadOnlyList<PlaylistEntry>> ReadAlbumsAsync(string playlistName)
@@ -624,6 +649,46 @@ public sealed class MusicAppPlaylistWriter : IApplePlaylistWriter
               end repeat
               set AppleScript's text item delimiters to linefeed
               return rows as text
+            end tell
+          end timeout
+        end run
+        """;
+
+    private const string ReadFavoriteSongsScript = """
+        on run argv
+          with timeout of 280 seconds
+            tell application "Music"
+              set src to library playlist 1
+              set songNames to (name of every track of src whose favorited is true)
+              set albumNames to (album of every track of src whose favorited is true)
+              set albumArtists to (album artist of every track of src whose favorited is true)
+              set trackArtists to (artist of every track of src whose favorited is true)
+              set ids to (persistent ID of every track of src whose favorited is true)
+              set counts to (track count of every track of src whose favorited is true)
+              set n to count of ids
+              set rows to {}
+              repeat with i from 1 to n
+                set end of rows to ((item i of songNames) & tab & (item i of albumNames) & tab & ¬
+                                    (item i of albumArtists) & tab & (item i of trackArtists) & tab & ¬
+                                    (item i of ids) & tab & ((item i of counts) as text))
+              end repeat
+              set AppleScript's text item delimiters to linefeed
+              return rows as text
+            end tell
+          end timeout
+        end run
+        """;
+
+    private const string ReadPlaylistTrackIdsScript = """
+        on run argv
+          set playlistName to item 1 of argv
+          with timeout of 280 seconds
+            tell application "Music"
+              if not (exists user playlist playlistName) then return "!!NOPLAYLIST"
+              set pl to first user playlist whose name is playlistName
+              set ids to (persistent ID of every track of pl)
+              set AppleScript's text item delimiters to linefeed
+              return ids as text
             end tell
           end timeout
         end run

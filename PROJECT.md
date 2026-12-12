@@ -1,7 +1,7 @@
 # 1001 Albums Helper — Project Handbook
 
 A living reference for the app: what it is, how it's built, how to ship it, and where it's going.
-**Update this as we go.** Last updated: 2026-12-01 (ratings can be taken away).
+**Update this as we go.** Last updated: 2026-12-11 (1001 Songs; favorites hearts albums only; Favorite Songs audit).
 
 ---
 
@@ -30,15 +30,15 @@ framework).
 │   ├── Models/                 Album, AlbumSuggestion, CandidateAlbum, ViewRow
 │   ├── Data/                   NumberedList, ReplacementCandidates, MobileData,
 │   │                           PlaylistStore, ShortlistIntake, Operations, RatingSession,
-│   │                           AlbumProcessor
+│   │                           AlbumProcessor, SongList (+ 1001-songs.tsv), FavoriteSongsAudit
 │   ├── Integrations/           DiscogsApiClient, GoogleSheetsWriter, CandidateSheet,
 │   │                           CandidateRepository, AppleMusicCatalog, PlaylistTracks,
 │   │                           SyncDiagnostic,
 │   │                           ISheetsClient (+ RestSheetsClient, GoogleServiceAccountAuth,
 │   │                           RestSheetsClientDiagnostic) — the REST path for mobile writes,
 │   │                           MobileSheets — the phone's client for the *master* spreadsheet
-│   ├── Export/                 CsvGenerator, ExcelGenerator, PdfExporter
-│   ├── Views/Desktop/          the seven desktop windows
+│   ├── Export/                 CsvGenerator, ExcelGenerator, PdfExporter, SongsPdfExporter
+│   ├── Views/Desktop/          MainWindow + its pages (Rate, Browse, Shortlist, Playlists, Songs…)
 │   ├── Views/Mobile/           MainView + AlbumListView, RateView, ReplacementsView, PlaylistView
 │   ├── Console/                ConsoleMenu (text menu; `dotnet run -- console`)
 │   └── input/ output/ appsettings.json  (data + config; git-ignored where secret)
@@ -47,9 +47,10 @@ framework).
 │                               also: MusicAppPlaylistWriter (Apple Music on the Mac) +
 │                               MusicAppDiagnostic (its `musictest` check) +
 │                               ShortlistIntakeDiagnostic (the read-only `intaketest` rehearsal) +
-│                               FavoritesBackfillDiagnostic (the read-only `favtest` rehearsal)
+│                               FavoritesBackfillDiagnostic (the read-only `favtest` rehearsal;
+                              `favaudit` is the read-only Favorite Songs audit)
 ├── 1001AlbumHelper.iOS/        → iPhone head (bundle id: com.larkins.albumhelper)
-└── 1001AlbumHelper.Tests/      → xUnit tests (300 as of this writing)
+└── 1001AlbumHelper.Tests/      → xUnit tests (357 as of this writing)
 ```
 
 **Key idea:** all the real code lives in the shared library. The two "head" projects are thin —
@@ -122,6 +123,7 @@ a **single view with four bottom tabs** (phones don't do windows).
 | 2026-11-29 | **A keep shows up straight away, and the 1001 is checked everywhere.** Keeping albums off Playlist 2 looked as if it had failed: they were on the sheet, but Browse read its lists once per launch and nothing told it they'd changed. `Operations.ListsChanged` now fires after every write to the replacements list and after a sync; Browse (Mac and phone) re-reads, and Insights rebuilds on its next visit. The shortlist's background lookup also takes in decisions saved by other pages before it saves, where it could have put a kept album back to undecided. Separately, only a write to the replacements list checked for an album already on the 1001, and by exact name — so Discogs' "Black Holes And Revelations" passed the list's "Black Holes & Revelations". `The1001` is now the one check, used by both add forms (at the pick and on Add), ＋ Shortlist, the Playlist 2 pull and Keep. It sets aside and/&, edition tags and "(self titled)", and takes "Neil Young" for "Neil Young & Crazy Horse"; it does not merge "(Live)" or "(Green Album)", or two self-titled albums from different years. Other 1001 albums by the same artist get an FYI, never a refusal. Shortlist rows already on the 1001 carry a note. It needs no network (last live read, else the saved lists, else the built-in list); Keep still checks the live sheet. Sync's own removal of redundant replacements stays on exact names, since it deletes. A playlist album keeps its brackets when dropping them would turn it into one on the 1001 ("Grace (Live)"), and playlist files saved with Discogs' "(2)" are read without it. |
 | 2026-11-29 | **"Oasis (2)" reads "Oasis".** The 1001 was imported from Discogs before the import stripped its same-name numbering, so 31 artists on the master tab (and four on Must Hear) carry one. Both tabs' readers now pass the artist through `DiscogsApiClient.CleanArtist`, so screens, exports, lookups and matching all see the plain name; the master tab's own cells are untouched. |
 | 2026-12-01 | **A rating can be taken away.** A ⭐ given by mistake could only be swapped for another rating, so the album never came back to Next up. The rater (Mac, including Browse's ✎ window, and phone) now has a "Remove ⭐" button, `0` on the Mac, whenever the album has one of the four ratings: it blanks the cell (`RatingSession.ClearCurrentAsync`) and a lost ⭐ leaves Must Hear as before. `RatingChanges` also keeps the saves in order, so the Rate page catches up with what Browse's ✎ window did (`RatingSession.Refresh`, on showing the page) instead of holding the queue it read at launch. The same day, the 13 ⭐ past #761, given ahead of listening, were cleared from the sheet this way; Must Hear went from 243 to 230. |
+| 2026-12-11 | **1001 Songs, and favorites stop touching songs.** A **Songs** section (⌘8, under its own heading in the sidebar) holds the *1001 Songs You Must Hear Before You Die*: the list is the Apple Music playlist "1001 Songs You Must Hear" someone else built from the book, read once and baked in as `Data/1001-songs.tsv` (992 — what Apple Music stocks — in the book's order; the playlist's years are reissues', so there are none). Search, filter by rating or "not heard yet", "Next to hear", and the albums' four symbols on every row (press again to clear). **Export PDF** on the page writes *1001 Songs Larkins Thinks You Must Hear* (`SongsPdfExporter`) to the same Documents folder as the albums' export and opens it in a browser tab: every rated song, a section per rating with ⭐ first, under the book's own numbers; unheard songs are left out and the header says how far through you are. No Apple Music and no sheet: ratings are in `songs-1001-ratings.json` in the data folder, keyed by song + artist. Separately, the **favorites backfill copied every track of every favorited album into "Almost forgot to listen to these today"**, a song playlist Andrew keeps by hand as his favorites, and he had to delete them all. That half is gone: the backfill now hearts albums only (the album, not its songs — checked live: 6,600 tracks on hearted albums, none starred). New read-only **Favorite Songs audit** (Tools, or `favaudit`) groups Apple Music's starred songs by album and names the albums starred nearly whole, which look like bulk rather than picks. First run: 810 starred songs; "Almost forgot" (436) sits entirely inside them; 12 albums (101 songs) mostly starred, 36 more with 4+ songs, 518 songs picked 1–3 an album. The app never set a song's star, so those bulk ones came from elsewhere. |
 
 ---
 
@@ -147,8 +149,8 @@ Where the app can break, roughly most likely first, and what's been done about e
 - [x] **Nothing worked offline** — *Partly fixed:* Browse, Export (and an export) use the last good
   read, marked as offline. Rating still needs the sheet, by design: it writes to it.
 - [ ] **Leftovers** — the retired iPhone head (code kept on purpose; its build output is ~1.3 GB of
-  untracked files), and ~250 one-track albums in the favorites playlist from the old library-based
-  pick. Neither breaks anything.
+  untracked files). It doesn't break anything. (The favorites playlist's one-track albums from the
+  old library-based pick went when Andrew cleaned that playlist by hand, 2026-12.)
 
 ---
 
@@ -191,9 +193,11 @@ manual bookkeeping.
   bottom nav, scoped to `MainView` so the Mac windows are untouched.
 - ✅ **Years are the album's first release**, not a reissue's — see `PreferOriginalRelease`.
 - ✅ **Apple Music favorites are backfilled from the list.** Every album on the finished list — the
-  ⭐ picks plus the replacements — gets a heart in Apple Music if it hasn't got one, and is mirrored
-  into the "Almost forgot to listen to these today" playlist. **Mac only** (see §5b), read-only
-  rehearsal first via `favtest`, and a two-press confirmation on the Mac app's card.
+  ⭐ picks plus the replacements — gets a heart in Apple Music if it hasn't got one. The album only:
+  no songs, no playlist (it used to copy whole albums into "Almost forgot…" — removed 2026-12-11).
+  **Mac only** (see §5b), read-only rehearsal first via `favtest`, and a two-press confirmation.
+- ✅ **1001 Songs** — the Songs section: the whole list with a rating per song, kept on this Mac,
+  and an Export PDF of the rated songs.
 - ✅ **Browse keeps your place and shows the year.** The mobile browse rows carry the album's year;
   the sort bar has a "#" column, which is the way back out of a sort; and scrolling away from where
   you actually are in the 1001 raises a "↩ Back to #756 Tical" chip that puts you back.
@@ -366,29 +370,36 @@ low one (≤3) is flagged in the list as possibly half-deleted.
 
 ### 5b. Favorites — and the one thing only the Mac can do
 
-The finished list and Apple Music's own favorites are the same list twice over, and they drift.
-**Backfill favorites** reconciles them: every album on Must Hear + Replacements that Apple Music
-hasn't got a heart on gets one, and the same albums are mirrored into the playlist
-`Almost forgot to listen to these today` — a deliberate duplicate of the favorites, because a
-playlist is somewhere you can sit down and play.
+The finished list and Apple Music's favorited albums are the same list twice over, and they drift.
+**Favorite the finished list's albums** (Tools; it used to be called "Backfill favorites")
+reconciles them: every album on Must Hear + Replacements that Apple Music hasn't got a heart on
+gets one.
 
+- **Albums, never songs.** A heart on an album (`album favorited`) is not a star on its songs
+  (`favorited`) — Favorite Songs shows only the latter, and checking the live library on 2026-12-11
+  found 6,600 tracks on hearted albums with none of them starred. **Nothing in the app sets a song's
+  star**, and nothing writes to a playlist of favorites. Until 2026-12-11 the backfill also copied
+  every track of each album into `Almost forgot to listen to these today`, on the theory that it
+  "mirrored" the favorites — but that playlist is Andrew's hand-picked favorite *songs*, and it
+  filled with whole albums he then deleted by hand. Don't bring that back.
+- **The Favorite Songs audit** (Tools, or `-- favaudit`) is read-only: Apple Music's starred songs
+  grouped by album — most of an album starred (4+ songs and ≥¾ of its tracks) looks like a bulk
+  star, 4+ short of that is worth a look, 1–3 looks picked — set against "Almost forgot…". It
+  never unstars anything; that's done in Music.
 - **Mac only.** `album favorited` is a read/write property on a Music.app track over AppleScript.
   The iPhone's MediaPlayer framework has **no favorite property at all** — the same Swift-only
   MusicKit wall the missing remove API runs into (§5). `IApplePlaylistWriter.CanFavorite` is the
   seam; the phone reports it rather than half-doing the job.
-- **The two halves are checked separately.** An album can be favorited but missing from the
-  playlist — that is exactly what a hand-kept duplicate drifts into — so each gap is decided on its
-  own. Both are read fresh from Apple Music every run, which makes the whole thing idempotent and
-  safe to interrupt: it only ever turns a favorite *on*.
+- **Read fresh every run**, which makes the whole thing idempotent and safe to interrupt: it only
+  ever turns a favorite *on*.
 - **Reading is cheap, writing is not.** The favorites are read with three
   `whose album favorited is true` bulk gets — one AppleEvent each, ~2s against a 33k-track library,
   where walking the library and asking per track would be tens of thousands of round trips. But
   *setting* one costs a `search library playlist 1`, the same slow call an add costs, so the run is
-  a second or two per album it has to touch. `MusicAppPlaylistWriter` memoizes the last search one
-  term deep so favorite-then-add for the same album searches once, not twice.
+  a second or two per album it has to touch.
 - **Rehearse first:** `dotnet run --project 1001AlbumHelper.Desktop -- favtest` names what would be
-  touched and writes nothing. Run it: `-- backfill-favorites`, or the Mac app's "Backfill favorites"
-  card, which previews on the first press and only writes on the second.
+  touched and writes nothing. Run it: `-- backfill-favorites`, or the Tools card, which previews on
+  the first press and only writes on the second.
 - **Names have to be matched at both ends, and loosely.** The list and Apple Music disagree about
   album names *and* artist credits, and the backfill has to survive both — once when it goes looking
   for an album, and again when it checks whether it already has it.
@@ -402,8 +413,8 @@ playlist is somewhere you can sit down and play.
     the leniency `AppleMusicCatalog.FindBestMatch` already applied at the far end.
   - **The check matters as much as the search.** While `Operations.Holds` used the strict rule, an
     album the backfill had just favorited read as *still missing* next run, so every run redid the
-    same work and pushed the same albums into the playlist again — and Apple Music has no remove.
-    Three runs on 2026-08-25 left **471 duplicate track rows across 32 albums** that way. If the
+    same work — and, back when it also filled the playlist, pushed the same albums in again: three
+    runs on 2026-08-25 left **471 duplicate track rows across 32 albums** that way. If the
     plan's "to touch" count doesn't fall to roughly the count of genuinely-missing albums after a
     run, that bug is back.
 - **Runs on 2026-08-25** — 536 albums on the lists, starting from 531 favorited / 255 in the
@@ -524,7 +535,7 @@ tab it creates and deletes, so it never risks the real lists.
 - **Never send ⌘-digit keystrokes to the app to drive it.** The Rate page rates on bare 1–4; it now
   ignores keys with modifiers and the window takes ⌘1–⌘5 first, but on 2026-11-03 a scripted ⌘2–⌘4
   wrote three real ratings (reverted). To look at a section, launch with
-  `ALBUMHELPER_START_SECTION=Browse` (Rate, Browse, Shortlist, Playlists, Export, Insights, Tools) instead.
+  `ALBUMHELPER_START_SECTION=Browse` (Rate, Browse, Shortlist, Playlists, Export, Insights, Songs, Tools) instead.
 - **Data lives in `~/Library/Application Support/1001AlbumHelper`** for `dotnet run` and the
   installed app alike — no launch-profile tricks needed. `ALBUMHELPER_DATA_DIR` overrides it.
 - **Rebuilds and macOS permissions.** The build signs with the Apple Development certificate (the

@@ -779,6 +779,39 @@ public static class Operations
         }
     }
 
+    /// <summary>How a 1001 Songs export went: the file written (null on failure) and a line saying so.</summary>
+    public sealed record SongsExport(string? Path, string Message);
+
+    /// <summary>
+    /// Exports the 1001 Songs you've rated as a PDF, a section per rating (see
+    /// <see cref="SongsPdfExporter"/>). Everything comes from this Mac — the built-in list and the
+    /// ratings file — so it needs no network. The message is also printed, for the activity log.
+    /// </summary>
+    public static SongsExport ExportSongsPdf(string? destination = null, string? ratingsPath = null)
+    {
+        SongsExport Done(string? path, string message) { Console.WriteLine(message); return new(path, message); }
+
+        try
+        {
+            var songs = SongList.Load();
+            var ratings = SongRatings.Open(ratingsPath);
+            var sections = SongsPdfExporter.Sections(songs.Select(s => (s, ratings.Get(s))));
+            if (sections.Count == 0)
+                return Done(null, "✗ No songs are rated yet — rate a few first, then export.");
+
+            string path = destination ?? Path.Combine(
+                OutputDir, $"{SongsPdfExporter.Title} - {DateTime.Now:yyyy-MM-dd}.pdf");
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+
+            SongsPdfExporter.Write(path, sections, songs.Count);
+            return Done(path, $"✓ Exported {sections.Sum(s => s.Songs.Count)} rated songs to {path}");
+        }
+        catch (Exception ex)
+        {
+            return Done(null, $"✗ Couldn't write the PDF: {ex.Message}");
+        }
+    }
+
     /// <summary>
     /// Everything the Insights page shows, built from <paramref name="lists"/> plus the shortlist.
     /// The shortlist is pulled from Sheets first when that's configured, so edits made on another
@@ -955,9 +988,9 @@ public static class Operations
     /// <para>
     /// This is not cosmetic — it is what makes the backfill converge. Without it an album the
     /// backfill had just favorited read as still missing on the next run, so every run redid the
-    /// same work and pushed the same albums into the playlist again; Apple Music has no remove, so
-    /// those duplicate tracks stay. It is the same blind spot the Music-app search had, at the other
-    /// end of the same round trip (see MusicAppPlaylistWriter.SearchTerms).
+    /// same work (back when it also copied albums into a playlist, that left 471 duplicate
+    /// tracks). It is the same blind spot the Music-app search had, at the other end of the same
+    /// round trip (see MusicAppPlaylistWriter.SearchTerms).
     /// </para>
     /// <para>
     /// Equality on the bare names, not a prefix: over "Led Zeppelin" a prefix would count
@@ -1111,17 +1144,8 @@ public static class Operations
 
     // ---------- Apple Music favorites ----------
 
-    /// <summary>One album off the lists, with what Apple Music is missing for it.</summary>
-    public sealed record FavoritesBackfillItem(PlaylistEntry Album, bool NeedsFavorite, bool NeedsPlaylist)
-    {
-        public bool NeedsNothing => !NeedsFavorite && !NeedsPlaylist;
-
-        /// <summary>What the backfill would do to this album, for a log line.</summary>
-        public string Intent => NeedsNothing ? "nothing to do"
-            : NeedsFavorite && NeedsPlaylist ? "favorite + playlist"
-            : NeedsFavorite ? "favorite"
-            : "playlist";
-    }
+    /// <summary>One album off the lists, and whether Apple Music is missing its heart.</summary>
+    public sealed record FavoritesBackfillItem(PlaylistEntry Album, bool NeedsFavorite);
 
     /// <summary>
     /// The whole finished list measured against Apple Music, decided before anything is written.
@@ -1129,39 +1153,28 @@ public static class Operations
     /// the <c>favtest</c> rehearsal prints it and stops.
     /// </summary>
     /// <param name="FavoritedInLibrary">How many favorited albums Apple Music holds in total.</param>
-    /// <param name="InPlaylist">How many albums the favorites playlist holds.</param>
     public sealed record FavoritesBackfillPlan(
         IReadOnlyList<FavoritesBackfillItem> Items,
         int FavoritedInLibrary,
-        int InPlaylist,
         string? Error = null)
     {
         public static FavoritesBackfillPlan Failed(string error) =>
-            new(Array.Empty<FavoritesBackfillItem>(), 0, 0, error);
+            new(Array.Empty<FavoritesBackfillItem>(), 0, error);
 
         public int Considered => Items.Count;
         public int AlreadyFavorited => Items.Count(i => !i.NeedsFavorite);
-        public int ToFavorite => Items.Count(i => i.NeedsFavorite);
-        public int ToAddToPlaylist => Items.Count(i => i.NeedsPlaylist);
 
-        /// <summary>Only the albums with something to do — what the backfill actually walks.</summary>
+        /// <summary>Only the albums missing a heart — what the backfill actually walks.</summary>
         public IReadOnlyList<FavoritesBackfillItem> Work =>
-            Items.Where(i => !i.NeedsNothing).ToList();
+            Items.Where(i => i.NeedsFavorite).ToList();
 
         public string Summary =>
-            $"{Considered} albums on the lists · {AlreadyFavorited} already favorited · "
-            + $"{ToFavorite} to favorite · {ToAddToPlaylist} to add to “{AppleMusic.FavoritesPlaylistName}”";
+            $"{Considered} albums on the lists · {AlreadyFavorited} already favorited · {Work.Count} to favorite";
     }
 
     /// <summary>
-    /// Works out what the favorites backfill would have to do, writing nothing. Reads the two lists
-    /// off Google Sheets, reads every favorited album and the favorites playlist out of Apple
-    /// Music, and pairs them up.
-    /// <para>
-    /// The two halves are checked separately and independently. An album can perfectly well be
-    /// favorited but missing from the playlist — that is what a hand-kept duplicate list drifts
-    /// into — and each gap is decided on its own.
-    /// </para>
+    /// Works out what the favorites backfill would have to do, writing nothing: reads the two lists
+    /// off Google Sheets and every favorited album out of Apple Music, and pairs them up.
     /// </summary>
     public static async Task<FavoritesBackfillPlan> PlanFavoritesBackfillAsync()
     {
@@ -1182,11 +1195,10 @@ public static class Operations
         if (wanted.Count == 0)
             return FavoritesBackfillPlan.Failed("Both lists came back empty — nothing to backfill.");
 
-        IReadOnlyList<PlaylistEntry> favorited, inPlaylist;
+        IReadOnlyList<PlaylistEntry> favorited;
         try
         {
             favorited = await writer.ReadFavoritedAlbumsAsync();
-            inPlaylist = await writer.ReadAlbumsAsync(AppleMusic.FavoritesPlaylistName);
         }
         catch (Exception ex)
         {
@@ -1194,98 +1206,116 @@ public static class Operations
         }
 
         var items = wanted
-            .Select(a => new FavoritesBackfillItem(
-                a,
-                NeedsFavorite: !Holds(favorited, a),
-                NeedsPlaylist: !Holds(inPlaylist, a)))
+            .Select(a => new FavoritesBackfillItem(a, NeedsFavorite: !Holds(favorited, a)))
             .ToList();
 
-        return new FavoritesBackfillPlan(items, favorited.Count, inPlaylist.Count);
+        return new FavoritesBackfillPlan(items, favorited.Count);
     }
 
     /// <summary>What one run of the favorites backfill actually did.</summary>
     /// <param name="Favorited">Albums this run marked as favorites.</param>
-    /// <param name="AddedToPlaylist">Albums this run put in the favorites playlist.</param>
-    /// <param name="Failures">One line per album that couldn't be marked or added, and why.</param>
+    /// <param name="Failures">One line per album that couldn't be marked, and why.</param>
     public sealed record FavoritesBackfillResult(
-        FavoritesBackfillPlan Plan, int Favorited, int AddedToPlaylist, IReadOnlyList<string> Failures)
+        FavoritesBackfillPlan Plan, int Favorited, IReadOnlyList<string> Failures)
     {
         public string Summary =>
             $"{Plan.Considered} albums on the lists · {Plan.AlreadyFavorited} already favorited · "
-            + $"{Favorited} newly favorited · {AddedToPlaylist} added to “{AppleMusic.FavoritesPlaylistName}”"
+            + $"{Favorited} newly favorited"
             + (Failures.Count > 0 ? $" · {Failures.Count} couldn't be done" : "");
     }
 
     /// <summary>
     /// Puts a heart on every album of the finished list — the ⭐ picks kept from the 1001 plus the
-    /// replacements — that Apple Music doesn't already have one on, and mirrors the same albums into
-    /// the favorites playlist. A backfill: it works over a list that mostly already agrees with
-    /// Apple Music, and touches only where the two differ.
+    /// replacements — that Apple Music doesn't already have one on. The <em>album</em>, and only
+    /// the album: a favorited album doesn't star its songs, so nothing lands in Favorite Songs.
     /// <para>
-    /// Mac only. Apple's MediaPlayer framework on the phone can read a playlist and add to it but
-    /// exposes no favorite at all — the same Swift-only MusicKit wall the missing remove API runs
-    /// into (PROJECT.md §5) — so the phone says so rather than half-doing it.
+    /// It used to also copy each album, every track of it, into “Almost forgot to listen to these
+    /// today”, a song playlist kept by hand. That filled it with whole albums that had to be
+    /// deleted one by one, so it's gone (2026-12-11), and nothing here touches a playlist now.
+    /// </para>
+    /// <para>
+    /// Mac only. Apple's MediaPlayer framework on the phone exposes no favorite at all — the same
+    /// Swift-only MusicKit wall the missing remove API runs into (PROJECT.md §5).
     /// </para>
     /// <para>
     /// Idempotent, and safe to interrupt: it only ever sets a favorite on, never off, and it works
-    /// from a plan read fresh from Apple Music each run, so a second run after an interrupted one
-    /// carries on from where the first stopped.
+    /// from a plan read fresh from Apple Music each run.
     /// </para>
     /// </summary>
     /// <param name="progress">
-    /// Called with a line per album. Each one is a Music-app library search and there are hundreds,
-    /// so a run that says nothing for ten minutes is indistinguishable from one that has hung.
+    /// Called with a line per album. Each one is a Music-app library search, so a run that says
+    /// nothing for minutes is indistinguishable from one that has hung.
     /// </param>
     public static async Task<FavoritesBackfillResult?> BackfillAppleMusicFavoritesAsync(
         Action<string>? progress = null)
     {
         void Say(string line) { Console.WriteLine(line); progress?.Invoke(line); }
 
-        Console.WriteLine("\n=== Backfill Apple Music favorites ===\n");
+        Console.WriteLine("\n=== Favorite the finished list's albums in Apple Music ===\n");
         Say("Reading the lists, and what Apple Music already has…");
 
         var plan = await PlanFavoritesBackfillAsync();
         if (plan.Error is not null) { Say($"✗ {plan.Error}"); return null; }
 
-        Say($"Apple Music holds {plan.FavoritedInLibrary} favorited albums and {plan.InPlaylist} "
-            + $"in “{AppleMusic.FavoritesPlaylistName}”. {plan.Summary}");
+        Say($"Apple Music holds {plan.FavoritedInLibrary} favorited albums. {plan.Summary}");
 
         var work = plan.Work;
         if (work.Count == 0)
         {
-            Say("✓ Nothing to do — Apple Music already agrees with the lists.");
-            return new FavoritesBackfillResult(plan, 0, 0, Array.Empty<string>());
+            Say("✓ Nothing to do — every album on the lists is already favorited.");
+            return new FavoritesBackfillResult(plan, 0, Array.Empty<string>());
         }
 
-        int marked = 0, queued = 0;
+        int marked = 0;
         var failures = new List<string>();
 
         for (int i = 0; i < work.Count; i++)
         {
-            var (album, needsFavorite, needsPlaylist) = work[i];
-            Say($"[{i + 1}/{work.Count}] {album.Title} — {album.Artist} · {work[i].Intent}");
+            var album = work[i].Album;
+            Say($"[{i + 1}/{work.Count}] {album.Title} — {album.Artist}");
 
-            // Favorite first: it also warms the writer's one-deep search memo, so the playlist add
-            // that follows doesn't search the library for the same album all over again.
-            if (needsFavorite)
-            {
-                var result = await AppleMusic.Writer!.FavoriteAlbumAsync(album);
-                if (result.Ok) marked++;
-                else failures.Add($"{album.Title} — {album.Artist}: {result.Message}");
-            }
-
-            if (needsPlaylist)
-            {
-                var result = await AppleMusic.Writer!.AddAlbumAsync(AppleMusic.FavoritesPlaylistName, album);
-                if (result.Ok) queued++;
-                else failures.Add($"{album.Title} — {album.Artist} (playlist): {result.Message}");
-            }
+            var result = await AppleMusic.Writer!.FavoriteAlbumAsync(album);
+            if (result.Ok) marked++;
+            else failures.Add($"{album.Title} — {album.Artist}: {result.Message}");
         }
 
-        var summary = new FavoritesBackfillResult(plan, marked, queued, failures);
+        var summary = new FavoritesBackfillResult(plan, marked, failures);
         Say($"✓ {summary.Summary}");
         foreach (var failure in failures) Say($"   ✗ {failure}");
         return summary;
+    }
+
+    /// <summary>
+    /// Prints the Favorite Songs audit (see <see cref="FavoriteSongsAudit"/>): Apple Music's starred
+    /// songs grouped by album, bulk-starred albums named, and how they compare with the hand-kept
+    /// “Almost forgot to listen to these today”. Reads the Music app; writes nothing anywhere.
+    /// Returns null, having said why, where it can't run.
+    /// </summary>
+    public static async Task<FavoriteSongsAudit?> AuditFavoriteSongsAsync()
+    {
+        Console.WriteLine("\n=== Favorite Songs audit (read-only) ===\n");
+        if (!AppleMusic.CanFavorite)
+        {
+            Console.WriteLine("✗ Apple Music favorites can only be read on the Mac — see PROJECT.md §5.");
+            return null;
+        }
+
+        FavoriteSongsAudit audit;
+        try
+        {
+            var songs = await AppleMusic.Writer!.ReadFavoriteSongsAsync();
+            var playlist = await AppleMusic.Writer!.ReadPlaylistTrackIdsAsync(AppleMusic.FavoritesPlaylistName);
+            audit = FavoriteSongsAudit.Build(songs, playlist);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"✗ Couldn't read Apple Music: {ex.Message}");
+            return null;
+        }
+
+        foreach (var line in audit.Report(AppleMusic.FavoritesPlaylistName)) Console.WriteLine(line);
+        Console.WriteLine("\nNothing was changed. To unstar a song in Music, click its star (or remove it from Favorite Songs).");
+        return audit;
     }
 
     /// <summary>How an attempt to add a replacement album turned out.</summary>
