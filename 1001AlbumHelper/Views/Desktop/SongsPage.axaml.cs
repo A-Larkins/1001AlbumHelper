@@ -109,7 +109,7 @@ public partial class SongsPage : UserControl, IPage
         string query = SearchBox.Text?.Trim() ?? "";
         if (query.Length > 0)
         {
-            // Every term must appear somewhere, so "dylan blowin" narrows rather than widens.
+            // Every term must appear somewhere, so "dylan 1965" narrows rather than widens.
             var terms = NumberedList.Normalize(query).Split(' ', StringSplitOptions.RemoveEmptyEntries);
             rows = rows.Where(r => terms.All(t => r.Haystack.Contains(t, StringComparison.Ordinal)));
         }

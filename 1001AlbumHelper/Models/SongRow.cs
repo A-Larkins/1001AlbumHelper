@@ -14,15 +14,14 @@ public sealed class SongRow : INotifyPropertyChanged
     {
         Song = song;
         _rating = rating;
-        Haystack = $"{song.Number} {NumberedList.Normalize(song.Title)} {NumberedList.Normalize(song.Artist)} "
-                   + NumberedList.Normalize(song.Album);
+        Haystack = $"{song.Number} {NumberedList.Normalize(song.Title)} {NumberedList.Normalize(song.Artist)} {Year}";
     }
 
     public Song Song { get; }
     public string Number => Song.Number.ToString();
     public string Title => Song.Title;
     public string Artist => Song.Artist;
-    public string Album => Song.Album;
+    public string Year => Song.Year > 0 ? Song.Year.ToString() : "";
 
     /// <summary>Everything searchable, normalized once.</summary>
     public string Haystack { get; }

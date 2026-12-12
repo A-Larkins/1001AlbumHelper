@@ -4,7 +4,8 @@ using System.Text.Json;
 namespace _1001AlbumHelper;
 
 /// <summary>One entry of the 1001 Songs list, in the book's (chronological) order.</summary>
-public sealed record Song(int Number, string Title, string Artist, string Album)
+/// <param name="Year">The year the book gives — the song's own, not a reissue's. 0 if unknown.</param>
+public sealed record Song(int Number, string Title, string Artist, int Year)
 {
     /// <summary>
     /// What a rating is saved under: the song and the artist, not the number, so a list rebuilt
@@ -14,11 +15,11 @@ public sealed record Song(int Number, string Title, string Artist, string Album)
 }
 
 /// <summary>
-/// The 1001 Songs list. It comes from the Apple Music playlist "1001 Songs You Must Hear" (someone
-/// else's, built from the book), read once and baked into the app as <c>Data/1001-songs.tsv</c>.
-/// Apple Music stocks 992 of the 1001, so that's what the list holds. The playlist runs in the
-/// book's order — oldest first — but its years are the reissues Apple Music stocks, not the songs'
-/// own, so there are none here.
+/// The 1001 Songs list: every entry of <em>1001 Songs You Must Hear Before You Die</em> (ed. Robert
+/// Dimery, 2010 edition), in the book's order — oldest first — with the book's titles, credits and
+/// years, baked into the app as <c>Data/1001-songs.tsv</c>. Taken from the book's text; spellings
+/// were checked against the Apple Music playlist "1001 Songs You Must Hear" where it has the song
+/// (992 of them). No song depends on Apple Music being able to play it.
 /// </summary>
 public static class SongList
 {
@@ -33,7 +34,7 @@ public static class SongList
         return Parse(reader.ReadToEnd());
     }
 
-    /// <summary>Reads the tab-separated list: a header, then number, song, artist, album.</summary>
+    /// <summary>Reads the tab-separated list: a header, then number, song, artist, year.</summary>
     public static IReadOnlyList<Song> Parse(string tsv)
     {
         var songs = new List<Song>();
@@ -41,7 +42,8 @@ public static class SongList
         {
             var cells = raw.TrimEnd('\r').Split('\t');
             if (cells.Length < 3 || !int.TryParse(cells[0], out int number)) continue; // header, blanks
-            songs.Add(new Song(number, cells[1].Trim(), cells[2].Trim(), cells.Length > 3 ? cells[3].Trim() : ""));
+            int year = cells.Length > 3 && int.TryParse(cells[3].Trim(), out int y) ? y : 0;
+            songs.Add(new Song(number, cells[1].Trim(), cells[2].Trim(), year));
         }
         return songs;
     }

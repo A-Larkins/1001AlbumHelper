@@ -10,7 +10,9 @@ public class SongListTests
     {
         var songs = SongList.Load();
 
-        Assert.Equal(992, songs.Count);
+        Assert.Equal(1001, songs.Count);
+        Assert.True(songs.Zip(songs.Skip(1)).All(p => p.First.Year <= p.Second.Year), "the book runs oldest first");
+        Assert.All(songs, s => Assert.InRange(s.Year, 1900, 2010));
         Assert.Equal(Enumerable.Range(1, songs.Count), songs.Select(s => s.Number));
         Assert.All(songs, s => Assert.False(string.IsNullOrWhiteSpace(s.Title) || string.IsNullOrWhiteSpace(s.Artist)));
         Assert.Equal(songs.Count, songs.Select(s => s.Key).Distinct().Count()); // no two songs share a rating
@@ -19,10 +21,10 @@ public class SongListTests
     [Fact]
     public void Parse_skips_the_header_and_blank_lines()
     {
-        var songs = SongList.Parse("#\tSong\tArtist\tAlbum\n1\tHey Jude\tThe Beatles\tHey Jude\n\n2\tGo Do\tJónsi\n");
+        var songs = SongList.Parse("#\tSong\tArtist\tYear\n1\tHey Jude\tThe Beatles\t1968\n\n2\tGo Do\tJónsi\n");
 
         Assert.Equal(2, songs.Count);
-        Assert.Equal(new Song(2, "Go Do", "Jónsi", ""), songs[1]);
+        Assert.Equal(new Song(2, "Go Do", "Jónsi", 0), songs[1]);
     }
 
     [Fact]
@@ -31,14 +33,14 @@ public class SongListTests
         var path = Path.Combine(Path.GetTempPath(), $"song-ratings-{Guid.NewGuid():N}.json");
         try
         {
-            var song = new Song(12, "Strange Fruit", "Billie Holiday", "");
+            var song = new Song(12, "Strange Fruit", "Billie Holiday", 1939);
             var ratings = SongRatings.Open(path);
             Assert.Equal("", ratings.Get(song));
 
             ratings.Set(song, RatingSession.Starred);
 
             // Renumbered and recased: still the same song.
-            var moved = new Song(13, "Strange fruit", "Billie Holiday", "Some Compilation");
+            var moved = new Song(13, "Strange fruit", "Billie Holiday", 1939);
             Assert.Equal(RatingSession.Starred, SongRatings.Open(path).Get(moved));
 
             ratings.Set(song, "");
@@ -51,9 +53,9 @@ public class SongListTests
 /// <summary>The 1001 Songs PDF: grouped by rating, ⭐ first, book order, and it renders.</summary>
 public class SongsExportTests
 {
-    private static readonly Song A = new(5, "Song A", "Artist A", "");
-    private static readonly Song B = new(2, "Song B", "Artist B", "");
-    private static readonly Song C = new(9, "Song C", "Artist C", "");
+    private static readonly Song A = new(5, "Song A", "Artist A", 0);
+    private static readonly Song B = new(2, "Song B", "Artist B", 0);
+    private static readonly Song C = new(9, "Song C", "Artist C", 0);
 
     [Fact]
     public void A_section_per_rating_starred_first_in_book_order_unheard_left_out()
@@ -61,7 +63,7 @@ public class SongsExportTests
         var sections = SongsPdfExporter.Sections(new[]
         {
             (A, RatingSession.Starred), (B, RatingSession.Starred), (C, RatingSession.Trash),
-            (new Song(1, "Unheard", "X", ""), ""),
+            (new Song(1, "Unheard", "X", 0), ""),
         });
 
         Assert.Equal(new[] { RatingSession.Starred, RatingSession.Trash }, sections.Select(s => s.Symbol));
