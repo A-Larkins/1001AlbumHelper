@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -145,6 +147,37 @@ public partial class SongsPage : UserControl, IPage
             RowsList.ScrollIntoView(rows.Count - 1);
             RowsList.ScrollIntoView(target);
         }, DispatcherPriority.Background);
+    }
+
+    // ---------- Export ----------
+
+    private string? _lastExport;
+
+    /// <summary>Writes the PDF off the UI thread and opens it in a browser tab, like the albums' export.</summary>
+    private async void OnExport(object? sender, RoutedEventArgs e)
+    {
+        ExportButton.IsEnabled = false;
+        StatusText.Text = "Exporting…";
+        Operations.SongsExport result;
+        try { result = await Task.Run(() => Operations.ExportSongsPdf()); }
+        finally { ExportButton.IsEnabled = true; }
+
+        if (result.Path is null) { StatusText.Text = result.Message; return; }
+
+        _lastExport = result.Path;
+        StatusText.Text = $"✓ Exported {Path.GetFileName(result.Path)}  ·  {DateTime.Now:h:mm tt}";
+        LastExportButtons.IsVisible = true;
+        await ExportedFile.OpenAsync(result.Path);
+    }
+
+    private void OnOpenExport(object? sender, RoutedEventArgs e)
+    {
+        if (_lastExport is not null) _ = ExportedFile.OpenAsync(_lastExport);
+    }
+
+    private void OnRevealExport(object? sender, RoutedEventArgs e)
+    {
+        if (_lastExport is not null) ExportedFile.Reveal(_lastExport);
     }
 
     private void ShowMessage(string message)

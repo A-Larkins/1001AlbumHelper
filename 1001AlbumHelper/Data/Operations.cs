@@ -779,6 +779,39 @@ public static class Operations
         }
     }
 
+    /// <summary>How a 1001 Songs export went: the file written (null on failure) and a line saying so.</summary>
+    public sealed record SongsExport(string? Path, string Message);
+
+    /// <summary>
+    /// Exports the 1001 Songs you've rated as a PDF, a section per rating (see
+    /// <see cref="SongsPdfExporter"/>). Everything comes from this Mac — the built-in list and the
+    /// ratings file — so it needs no network. The message is also printed, for the activity log.
+    /// </summary>
+    public static SongsExport ExportSongsPdf(string? destination = null, string? ratingsPath = null)
+    {
+        SongsExport Done(string? path, string message) { Console.WriteLine(message); return new(path, message); }
+
+        try
+        {
+            var songs = SongList.Load();
+            var ratings = SongRatings.Open(ratingsPath);
+            var sections = SongsPdfExporter.Sections(songs.Select(s => (s, ratings.Get(s))));
+            if (sections.Count == 0)
+                return Done(null, "✗ No songs are rated yet — rate a few first, then export.");
+
+            string path = destination ?? Path.Combine(
+                OutputDir, $"{SongsPdfExporter.Title} - {DateTime.Now:yyyy-MM-dd}.pdf");
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+
+            SongsPdfExporter.Write(path, sections, songs.Count);
+            return Done(path, $"✓ Exported {sections.Sum(s => s.Songs.Count)} rated songs to {path}");
+        }
+        catch (Exception ex)
+        {
+            return Done(null, $"✗ Couldn't write the PDF: {ex.Message}");
+        }
+    }
+
     /// <summary>
     /// Everything the Insights page shows, built from <paramref name="lists"/> plus the shortlist.
     /// The shortlist is pulled from Sheets first when that's configured, so edits made on another

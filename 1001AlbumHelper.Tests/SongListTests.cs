@@ -47,3 +47,50 @@ public class SongListTests
         finally { File.Delete(path); }
     }
 }
+
+/// <summary>The 1001 Songs PDF: grouped by rating, ⭐ first, book order, and it renders.</summary>
+public class SongsExportTests
+{
+    private static readonly Song A = new(5, "Song A", "Artist A", "");
+    private static readonly Song B = new(2, "Song B", "Artist B", "");
+    private static readonly Song C = new(9, "Song C", "Artist C", "");
+
+    [Fact]
+    public void A_section_per_rating_starred_first_in_book_order_unheard_left_out()
+    {
+        var sections = SongsPdfExporter.Sections(new[]
+        {
+            (A, RatingSession.Starred), (B, RatingSession.Starred), (C, RatingSession.Trash),
+            (new Song(1, "Unheard", "X", ""), ""),
+        });
+
+        Assert.Equal(new[] { RatingSession.Starred, RatingSession.Trash }, sections.Select(s => s.Symbol));
+        Assert.Equal(new[] { 2, 5 }, sections[0].Songs.Select(s => s.Number));
+    }
+
+    [Fact]
+    public void Renders_a_pdf_and_refuses_when_nothing_is_rated()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"songs-export-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var ratingsPath = Path.Combine(dir, "ratings.json");
+            var pdf = Path.Combine(dir, "songs.pdf");
+
+            var none = Operations.ExportSongsPdf(pdf, ratingsPath);
+            Assert.Null(none.Path);
+            Assert.False(File.Exists(pdf));
+
+            var songs = SongList.Load();
+            var ratings = SongRatings.Open(ratingsPath);
+            foreach (var s in songs.Take(120)) ratings.Set(s, RatingSession.Choices[s.Number % 4].Symbol);
+
+            var done = Operations.ExportSongsPdf(pdf, ratingsPath);
+            Assert.Equal(pdf, done.Path);
+            var bytes = File.ReadAllBytes(pdf);
+            Assert.StartsWith("%PDF", System.Text.Encoding.ASCII.GetString(bytes, 0, 4));
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+}

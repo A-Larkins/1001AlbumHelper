@@ -109,9 +109,12 @@
         <Button x:Name="DislikedButton" Classes="seg" Content="👎" Tag="👎" Click="OnPickFilter" ToolTip.Tip="Mostly sucks" />
         <Button x:Name="TrashButton" Classes="seg" Content="❌" Tag="❌" Click="OnPickFilter" ToolTip.Tip="Trash" />
       </StackPanel>
-      <Button Grid.Column="1" Classes="ghost" Content="↓  Next to hear" Click="OnNextUnheard"
-              VerticalAlignment="Center"
-              ToolTip.Tip="Scroll to the first song in this view you haven't rated yet." />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Button Classes="ghost" Content="↓  Next to hear" Click="OnNextUnheard"
+                ToolTip.Tip="Scroll to the first song in this view you haven't rated yet." />
+        <Button x:Name="ExportButton" Classes="ghost" Content="📄  Export PDF" Click="OnExport"
+                ToolTip.Tip="Every song you've rated, a section per rating, ⭐ first. Opens in a browser tab." />
+      </StackPanel>
     </Grid>
 
     <!-- Search -->
@@ -168,8 +171,15 @@
       </Panel>
     </Border>
 
-    <TextBlock Grid.Row="5" x:Name="StatusText" Margin="0,12,0,0" FontSize="11.5" Foreground="#7f7164"
-               TextWrapping="Wrap"
-               Text="992 of the 1001 — the ones Apple Music has. Ratings are saved on this Mac as you go; they aren't on the Google Sheet." />
+    <Grid Grid.Row="5" ColumnDefinitions="*,Auto" Margin="0,12,0,0">
+      <TextBlock Grid.Column="0" x:Name="StatusText" FontSize="11.5" Foreground="#7f7164"
+                 TextWrapping="Wrap" VerticalAlignment="Center"
+                 Text="992 of the 1001 — the ones Apple Music has. Ratings are saved on this Mac as you go; they aren't on the Google Sheet." />
+      <StackPanel Grid.Column="1" x:Name="LastExportButtons" Orientation="Horizontal" Spacing="8"
+                  Margin="10,0,0,0" IsVisible="False">
+        <Button Classes="ghost" Content="Open again" Click="OnOpenExport" />
+        <Button Classes="ghost" Content="Show in Finder" Click="OnRevealExport" />
+      </StackPanel>
+    </Grid>
   </Grid>
 </UserControl>
